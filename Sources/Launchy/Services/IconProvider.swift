@@ -66,45 +66,116 @@ final class IconProvider: ObservableObject {
 
     /// 缩小后的图标边长（点）。界面上最大 52 点，留一点余量；按 2 倍像素绘制。
     nonisolated static let thumbnailPoints: CGFloat = 64
+    /// 切回本软件时最多每 30 秒检查一次图标是否过时，来回切窗口不会反复查找
+    private let recheckThrottle: TimeInterval = 30
 
     @Published private var icons: [String: NSImage] = [:]   // 服务 id -> 图标（同一 app 的服务指向同一张图）
+    /// 每次「重新检查」加一，列表里的图标据此再请求一次（找不到的、过时的才会真的重新读）
+    @Published private(set) var recheckToken = 0
     private var appIcons: [String: NSImage] = [:]            // app 路径 -> 已缩小的图标
+    private var appStamps: [String: Date] = [:]              // app 路径 -> 读图标时 app 的修改时间
+    private var keyApp: [String: String] = [:]               // 服务 id -> 所属 app 路径
     private var missing = Set<String>()   // 已经确认找不到 app 的
+    private var stale = Set<String>()     // app 被删、重装或更新过，需要重新读的（旧图先留着，读到新图再换）
     private var loading = Set<String>()
+    private var lastRecheck = Date()
+    private var activationObserver: NSObjectProtocol?
+
+    init() {
+        // 参考 mangerlahn/Latest「app 更新后自动重新载入」的思路（没有使用其代码）：
+        // 用户去装 / 删 / 升级完软件再切回来时，顺手检查一下图标是否过时
+        activationObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in self?.recheckOnActivation() }
+        }
+    }
 
     func icon(for key: String) -> NSImage? { icons[key] }
     func isMissing(_ key: String) -> Bool { missing.contains(key) }
 
     func load(key: String, label: String, program: String?) {
-        guard icons[key] == nil, !missing.contains(key), !loading.contains(key) else { return }
+        guard icons[key] == nil || stale.contains(key), !missing.contains(key), !loading.contains(key) else { return }
         loading.insert(key)
         DispatchQueue.global(qos: .utility).async {
             let url = AppResolver.resolve(label: label, program: program)
             DispatchQueue.main.async {
+                self.stale.remove(key)
                 guard let url else {
                     self.loading.remove(key)
                     self.missing.insert(key)
+                    // app 已被删掉：换回彩色小符号，不再显示旧图标
+                    self.icons[key] = nil
+                    self.keyApp[key] = nil
                     return
                 }
                 let path = url.path
+                self.keyApp[key] = path
                 // 同一个 app 的图标已经读过：直接共用，不再读一遍
                 if let shared = self.appIcons[path] {
                     self.loading.remove(key)
-                    self.icons[key] = shared
+                    if self.icons[key] !== shared { self.icons[key] = shared }
                     return
                 }
                 DispatchQueue.global(qos: .utility).async {
+                    let stamp = Self.modificationDate(ofApp: path)
                     let image = Self.thumbnail(NSWorkspace.shared.icon(forFile: path))
                     DispatchQueue.main.async {
                         self.loading.remove(key)
                         // 并发读同一个 app 时，以先读完的为准，保证只留一份
                         let kept = self.appIcons[path] ?? image
+                        if self.appIcons[path] == nil { self.appStamps[path] = stamp }
                         self.appIcons[path] = kept
                         self.icons[key] = kept
                     }
                 }
             }
         }
+    }
+
+    // MARK: - 过时检查
+
+    private func recheckOnActivation() {
+        guard Date().timeIntervalSince(lastRecheck) >= recheckThrottle else { return }
+        recheck()
+    }
+
+    /// 重新检查图标：
+    /// - 之前找不到 app 的服务再找一次（用户可能刚重新装回了这个 app）；
+    /// - 已读过的 app 被删掉、重装或升级（修改时间变了）时重新读图标。
+    /// 只比较修改时间，不重新读没变的图标；文件检查在后台进行。
+    func recheck() {
+        lastRecheck = Date()
+        let stamps = appStamps
+        DispatchQueue.global(qos: .utility).async {
+            var changed = Set<String>()
+            for (path, stamp) in stamps where Self.modificationDate(ofApp: path) != stamp {
+                changed.insert(path)
+            }
+            DispatchQueue.main.async {
+                for path in changed {
+                    self.appIcons[path] = nil
+                    self.appStamps[path] = nil
+                }
+                for (key, path) in self.keyApp where changed.contains(path) {
+                    self.stale.insert(key)
+                }
+                self.missing.removeAll()
+                self.recheckToken += 1
+            }
+        }
+    }
+
+    /// app 的修改时间：优先看 Contents/Info.plist（升级、重装时一定会换），没有就看 .app 本身。
+    /// app 已经不存在时返回 nil。
+    nonisolated static func modificationDate(ofApp path: String) -> Date? {
+        let fm = FileManager.default
+        for candidate in [path + "/Contents/Info.plist", path] {
+            if let date = (try? fm.attributesOfItem(atPath: candidate))?[.modificationDate] as? Date {
+                return date
+            }
+        }
+        return nil
     }
 
     /// 把系统图标画成一张固定大小的小位图。画不出来时退回原图，保证一定有图标显示。
@@ -152,6 +223,8 @@ struct ServiceIconView: View {
             }
         }
         .frame(width: size, height: size)
-        .onAppear { provider.load(key: item.id, label: item.label, program: item.program) }
+        // 出现时读一次；切回本软件做过过时检查后（recheckToken 变了）再请求一次，
+        // 找不到的、app 更新过的才会真的重新读
+        .task(id: provider.recheckToken) { provider.load(key: item.id, label: item.label, program: item.program) }
     }
 }

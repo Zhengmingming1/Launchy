@@ -6,6 +6,8 @@ struct MyTasksView: View {
     @State private var search = ""
     @State private var editing: MyTask?
     @State private var creating = false
+    /// 从空列表的「常见用法」点进来：打开预先选好做法的新建窗口
+    @State private var starter: TaskStarter?
     @State private var showingLog: MyTask?
     @State private var confirmDelete: MyTask?
     /// 列表里选中的任务（方便用键盘操作：回车修改、删除键删除、空格暂停/恢复）
@@ -72,6 +74,9 @@ struct MyTasksView: View {
         }
         .sheet(isPresented: $creating) {
             TaskEditorView(task: nil) { store.save($0) }
+        }
+        .sheet(item: $starter) { starter in
+            TaskEditorView(task: nil, starter: starter) { store.save($0) }
         }
         .sheet(item: $editing) { task in
             TaskEditorView(task: task) { store.save($0) }
@@ -149,15 +154,60 @@ struct MyTasksView: View {
     }
 
     private var emptyState: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "alarm").font(.system(size: 48)).foregroundStyle(.secondary)
-            Text("还没有任务").font(.title3.weight(.semibold))
-            Text("比如「每天晚上 9 点备份文件夹」或者「开机自动打开微信」。")
-                .foregroundStyle(.secondary)
-            Button("新建第一个任务") { creating = true }
-                .buttonStyle(.borderedProminent)
+        ScrollView {
+            VStack(spacing: 12) {
+                Image(systemName: "alarm").font(.system(size: 48)).foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+                Text("还没有任务").font(.title3.weight(.semibold))
+                    .accessibilityAddTraits(.isHeader)
+                Text("不知道从哪开始？挑一个常见用法，帮你把「做什么」和「什么时候」先选好：")
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                VStack(spacing: 8) {
+                    ForEach(TaskStarter.all) { item in
+                        starterCard(item)
+                    }
+                }
+                .frame(maxWidth: 420)
+                Button("自己从头新建") { creating = true }
+                    .buttonStyle(.borderedProminent)
+                    .padding(.top, 4)
+            }
+            .padding(24)
+            .frame(maxWidth: .infinity)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    /// 一张「常见用法」卡片：整张都能点，点了打开预先选好的新建窗口
+    private func starterCard(_ item: TaskStarter) -> some View {
+        Button { starter = item } label: {
+            HStack(spacing: 12) {
+                Image(systemName: item.icon)
+                    .font(.title3)
+                    .foregroundStyle(Color.accentColor)
+                    .frame(width: 28)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.title).font(.body.weight(.medium)).foregroundStyle(.primary)
+                    Text(item.example).font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(.horizontal, 14).padding(.vertical, 10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 10).fill(.quaternary.opacity(0.5)))
+            .overlay(RoundedRectangle(cornerRadius: 10).stroke(.quaternary))
+            .contentShape(RoundedRectangle(cornerRadius: 10))
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(item.title)
+        .accessibilityHint("\(item.example)。打开新建窗口，已经帮你选好做法，只差选一个文件")
+        .accessibilityAddTraits(.isButton)
     }
 }
 

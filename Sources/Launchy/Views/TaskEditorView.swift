@@ -5,6 +5,8 @@ import UniformTypeIdentifiers
 /// 「新建任务 / 修改任务」弹窗。尽量只问两个问题：做什么？什么时候做？
 struct TaskEditorView: View {
     let original: MyTask?
+    /// 从空列表的「常见用法」进来时，预先选好的做法（只影响新建）
+    let starter: TaskStarter?
     let onSave: (MyTask) -> Void
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -24,17 +26,21 @@ struct TaskEditorView: View {
     /// 切换单位时不是整小时、做了四舍五入：记下「原来几分钟 → 现在几小时」，用来说一句。
     @State private var roundedUnitNote: (minutes: Int, hours: Int)?
 
-    init(task: MyTask?, onSave: @escaping (MyTask) -> Void) {
+    init(task: MyTask?, starter: TaskStarter? = nil, onSave: @escaping (MyTask) -> Void) {
         self.original = task
+        // 修改已有任务时一律以任务本身为准，不套用模板
+        let usedStarter = task == nil ? starter : nil
+        self.starter = usedStarter
         self.onSave = onSave
+        let initialSchedule = task?.schedule ?? usedStarter?.schedule
         _name = State(initialValue: task?.name ?? "")
-        _actionKind = State(initialValue: task?.action.kind ?? .openApp)
+        _actionKind = State(initialValue: task?.action.kind ?? usedStarter?.actionKind ?? .openApp)
         _path = State(initialValue: task?.action.path ?? "")
-        _scheduleKind = State(initialValue: task?.schedule.kind ?? .every)
+        _scheduleKind = State(initialValue: initialSchedule?.kind ?? .every)
 
         var amount = 60, hour = false
         var time = Calendar.current.date(bySettingHour: 9, minute: 0, second: 0, of: Date()) ?? Date()
-        switch task?.schedule {
+        switch initialSchedule {
         case .every(let m)?:
             if m % 60 == 0 { amount = m / 60; hour = true } else { amount = m }
         case .daily(let h, let m)?:
@@ -114,6 +120,13 @@ struct TaskEditorView: View {
         VStack(alignment: .leading, spacing: 14) {
             Text(original == nil ? "新建任务" : "修改任务").font(.title2.weight(.bold))
                 .accessibilityAddTraits(.isHeader)
+            if let starter {
+                Label("已按「\(starter.title)」帮你选好了，只差在「做什么」下面选一个文件。其他都可以随时改。",
+                      systemImage: "sparkles")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
 
             Text("给任务起个名字").font(.headline)
                 .accessibilityAddTraits(.isHeader)

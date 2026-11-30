@@ -70,6 +70,29 @@ enum TaskAction: Equatable {
     }
 }
 
+/// 「我的任务」还是空的时候，给新手的几个常见用法。
+/// 只预先选好「做什么」和「什么时候」，具体用哪个文件仍然由用户自己选，不会替用户做任何决定。
+struct TaskStarter: Identifiable, Equatable {
+    let id: String
+    let title: String
+    let example: String
+    let icon: String
+    let actionKind: TaskAction.Kind
+    let schedule: TaskSchedule
+
+    static let all: [TaskStarter] = [
+        TaskStarter(id: "login-app", title: "开机自动打开一个程序",
+                    example: "比如开机就打开微信或音乐", icon: "bolt",
+                    actionKind: .openApp, schedule: .atLogin),
+        TaskStarter(id: "daily-file", title: "每天固定时间打开一个文件",
+                    example: "比如每天早上 9 点打开待办清单", icon: "calendar",
+                    actionKind: .openFile, schedule: .daily(hour: 9, minute: 0)),
+        TaskStarter(id: "every-script", title: "每隔一段时间运行一个脚本",
+                    example: "比如每隔 1 小时备份一次文件夹", icon: "arrow.clockwise",
+                    actionKind: .runScript, schedule: .every(minutes: 60)),
+    ]
+}
+
 /// 「什么时候」
 enum TaskSchedule: Equatable {
     case every(minutes: Int)

@@ -247,7 +247,14 @@ struct StartupView: View {
                                  query: query,
                                  emptyText: (filter == .orphan && query.isEmpty && !restorable.isEmpty)
                                  ? "没有残留项了。如果是刚清理错了，可以用上面的「从备份还原…」。"
-                                 : filter.emptyText)
+                                 : filter.emptyText,
+                                 searchSubject: "自启动项",
+                                 searchHint: searchElsewhereCount > 0
+                                 ? "「\(filter.title)」里没有，但「全部」里有 \(searchElsewhereCount) 个。"
+                                 : nil,
+                                 alternativeTitle: searchElsewhereCount > 0 ? "在「全部」里查看" : nil,
+                                 onAlternative: { chooseFilter(.all) },
+                                 onClearSearch: clearSearch)
             }
             Text("提示：关掉不常用的自启动项可以让开机更快，随时都能再打开。")
                 .font(.caption).foregroundStyle(.secondary)
@@ -305,6 +312,18 @@ struct StartupView: View {
     /// 分段控件：用户亲手切换时记一笔，之后不再自动改筛选
     private var filterBinding: Binding<StartupFilter> {
         Binding(get: { filter }, set: { chooseFilter($0) })
+    }
+
+    /// 当前筛选下搜不到、但「全部」里能搜到的数量（筛选是「全部」时为 0）
+    private var searchElsewhereCount: Int {
+        guard filter != .all, !query.isEmpty else { return 0 }
+        return count(.all)
+    }
+
+    /// 清除搜索：输入框和防抖后的搜索词一起清空，列表马上恢复
+    private func clearSearch() {
+        search = ""
+        query = ""
     }
 
     private func chooseFilter(_ newValue: StartupFilter) {

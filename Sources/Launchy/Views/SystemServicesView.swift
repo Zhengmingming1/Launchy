@@ -50,7 +50,10 @@ struct SystemServicesView: View {
             }
             .overlay {
                 EmptyListOverlay(isLoading: store.isLoading, isEmpty: filtered.isEmpty,
-                                 query: query, emptyText: "没有读取到系统服务。")
+                                 query: query, emptyText: "没有读取到系统服务。",
+                                 searchSubject: "系统服务",
+                                 searchHint: "可以换个说法试试，例如英文名称或标签里的一段（如 bluetooth）。",
+                                 onClearSearch: { search = ""; query = "" })
             }
         }
         .navigationTitle("系统服务")

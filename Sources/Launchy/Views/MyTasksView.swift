@@ -55,6 +55,16 @@ struct MyTasksView: View {
                     store.setPaused(task, !task.isPaused)
                     return true
                 }
+                // 搜索框里的字找不到任务时，说一句并给「清除搜索」，而不是只剩一片空白
+                .overlay {
+                    EmptyListOverlay(isLoading: false,
+                                     isEmpty: !search.isEmpty && filtered.isEmpty,
+                                     query: search,
+                                     emptyText: "",
+                                     searchSubject: "任务",
+                                     searchHint: "这里只按任务名称查找，共有 \(store.tasks.count) 个任务。",
+                                     onClearSearch: { search = "" })
+                }
             }
             Text("提示：关掉开关只是暂停任务，不会删除。选中任务后，按回车修改、按空格暂停或恢复、按删除键删除；右键还能立即运行或查看运行记录。")
                 .font(.caption).foregroundStyle(.secondary)

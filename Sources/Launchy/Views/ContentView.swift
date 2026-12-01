@@ -329,11 +329,21 @@ extension View {
 }
 
 /// 列表为空时的提示：读取中 / 没有内容 / 搜索没结果
+/// 搜索没结果时，除了说一句「没有找到」，还给一个「清除搜索」按钮（和可选的第二个出路），不让人对着空白发呆
 struct EmptyListOverlay: View {
     let isLoading: Bool
     let isEmpty: Bool
     let query: String
     let emptyText: String
+    /// 「没有找到和「xx」相关的___」里的那个词，例如「项目」「任务」「服务」
+    var searchSubject: String = "项目"
+    /// 搜索没结果时的补充说明，例如「当前筛选里没有，但『全部』里有 3 个」
+    var searchHint: String? = nil
+    /// 搜索没结果时的第二个按钮，例如「在『全部』里查看」
+    var alternativeTitle: String? = nil
+    var onAlternative: (() -> Void)? = nil
+    /// 清除搜索词；不传就不显示按钮
+    var onClearSearch: (() -> Void)? = nil
 
     var body: some View {
         if isLoading {
@@ -342,9 +352,29 @@ struct EmptyListOverlay: View {
             VStack(spacing: 10) {
                 Image(systemName: query.isEmpty ? "tray" : "magnifyingglass")
                     .font(.system(size: 36)).foregroundStyle(.secondary)
-                Text(query.isEmpty ? emptyText : "没有找到和「\(query)」相关的项目")
+                    .accessibilityHidden(true)
+                Text(query.isEmpty ? emptyText : "没有找到和「\(query)」相关的\(searchSubject)")
                     .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                if !query.isEmpty {
+                    if let searchHint {
+                        Text(searchHint)
+                            .font(.callout).foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                    }
+                    HStack(spacing: 10) {
+                        if let alternativeTitle, let onAlternative {
+                            Button(alternativeTitle, action: onAlternative)
+                        }
+                        if let onClearSearch {
+                            Button("清除搜索", action: onClearSearch)
+                        }
+                    }
+                    .padding(.top, 2)
+                }
             }
+            .padding(24)
+            .frame(maxWidth: 420)
         }
     }
 }

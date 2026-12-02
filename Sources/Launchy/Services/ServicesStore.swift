@@ -77,12 +77,11 @@ final class ServicesStore: ObservableObject {
                 var startup = startup
                 let recent = self.newTracker.update(with: startup)
                 for i in startup.indices { startup[i].newSince = recent[startup[i].id] }
-                self.startupItems = startup
-                self.systemItems = system
-                self.isLoading = false
+                // 先把缓存里的运行状态填好再一次性交给界面；和现在显示的一模一样就不动列表
+                self.publish(startup: self.withCachedStates(startup), system: self.withCachedStates(system))
+                if self.isLoading { self.isLoading = false }
                 // 之前不存在的文件夹（比如第一次创建的 ~/Library/LaunchAgents）现在补上监听
                 self.watcher?.start()
-                self.applyCachedStates()
                 self.refreshStates()
             }
         }
@@ -120,19 +119,31 @@ final class ServicesStore: ObservableObject {
         return (startup, system)
     }
 
-    /// 把缓存里的运行状态和重启标记填到列表上
-    private func applyCachedStates() {
-        func apply(_ list: inout [ServiceItem]) {
-            for i in list.indices {
-                list[i].pendingReboot = pendingReboot.contains(list[i].id)
-                if let cached = stateCache[list[i].id] {
-                    list[i].isRunning = cached.state.running
-                    list[i].pid = cached.state.pid
-                }
+    /// 把缓存里的运行状态和重启标记填到一份列表上（不碰界面）
+    private func withCachedStates(_ items: [ServiceItem]) -> [ServiceItem] {
+        var list = items
+        for i in list.indices {
+            list[i].pendingReboot = pendingReboot.contains(list[i].id)
+            if let cached = stateCache[list[i].id] {
+                list[i].isRunning = cached.state.running
+                list[i].pid = cached.state.pid
             }
         }
-        apply(&startupItems)
-        apply(&systemItems)
+        return list
+    }
+
+    /// 只有内容真的变了才交给界面。
+    /// 每隔几秒刷新运行状态、切换页面、目录有动静时都会重新算一遍列表；大多数时候结果和屏幕上一样，
+    /// 以前也会整体替换，让「开机自启动」和「系统服务」两页的几百行全部重新比对、重画。
+    /// 参考 jordanbaird/Ice 对数据流做 removeDuplicates 的思路（没有使用其代码）。
+    private func publish(startup: [ServiceItem], system: [ServiceItem]) {
+        if startup != startupItems { startupItems = startup }
+        if system != systemItems { systemItems = system }
+    }
+
+    /// 把缓存里的运行状态和重启标记填到列表上
+    private func applyCachedStates() {
+        publish(startup: withCachedStates(startupItems), system: withCachedStates(systemItems))
     }
 
     /// 在后台刷新运行状态。每个域只调用一次 launchctl print，几百个服务也很快。

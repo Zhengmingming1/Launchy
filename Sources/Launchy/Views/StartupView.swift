@@ -274,7 +274,8 @@ struct StartupView: View {
         .background(Color.clear.noticeAlert($store.lastNotice))
         .confirmTrashOrphans($pendingTrash, isWorking: store.isWorking) { store.cleanOrphans($0) }
         .sheet(isPresented: $showRestore) {
-            RestoreCleanupSheet(backups: restorable, isWorking: store.isWorking, message: restoreMessage) { item in
+            RestoreCleanupSheet(backups: restorable, isWorking: store.isWorking, message: restoreMessage,
+                                onRestore: { item in
                 store.restoreCleanupBackup(item) { result in
                     refreshRestorable()
                     switch result {
@@ -291,7 +292,9 @@ struct StartupView: View {
                         restoreMessage = "你取消了输入密码，没有还原。"
                     }
                 }
-            }
+            }, onDiscard: { item in
+                discardBackup(item)
+            })
         }
         .onAppear {
             suggestRecentFilterIfNeeded()
@@ -338,6 +341,18 @@ struct StartupView: View {
             if !store.startupItems.contains(where: { $0.newSince != nil }) {
                 filter = .all
             }
+        }
+    }
+
+    /// 「不用了」：把一份用不上的清理备份移到废纸篓。都拿掉之后备份窗口和这一页的提示条会一起消失。
+    private func discardBackup(_ item: ServiceEditor.RestorableCleanup) {
+        guard !store.isWorking else { return }
+        let failure = ServiceEditor.discardCleanupBackup(item)
+        refreshRestorable()
+        if let failure {
+            restoreMessage = failure
+        } else if !restorable.isEmpty {
+            restoreMessage = "已把「\(item.name)」的备份移到废纸篓。"
         }
     }
 

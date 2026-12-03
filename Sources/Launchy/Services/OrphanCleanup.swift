@@ -412,6 +412,53 @@ extension ServiceEditor {
         return dest
     }
 
+    // MARK: - 不再需要的清理备份
+
+    static func discardConfirmTitle(for backup: RestorableCleanup) -> String {
+        "不再保留「\(backup.name)」的备份吗？"
+    }
+
+    static func discardConfirmMessage(for backup: RestorableCleanup) -> String {
+        "这份备份会移到废纸篓，之后这里不再显示它，也就不能在本软件里一键还原了（清空废纸篓前还能从废纸篓找回）。不会动任何正在使用的自启动项。"
+    }
+
+    /// 把一份不再需要的清理备份（.plist 和配套的说明 .json）移到废纸篓。
+    /// 只处理本软件备份目录里、清理残留时留下的那一对文件，不会碰自启动目录或其他任何文件。
+    /// 返回 nil 表示成功，否则返回给用户看的说明。
+    static func discardCleanupBackup(_ backup: RestorableCleanup) -> String? {
+        let fm = FileManager.default
+        let plistURL = backup.backupURL.standardizedFileURL
+        let jsonURL = plistURL.deletingPathExtension().appendingPathExtension("json")
+        let dirResolved = backupDir.resolvingSymlinksInPath().standardizedFileURL.path
+        let parent = plistURL.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL.path
+        guard plistURL.pathExtension.lowercased() == "plist",
+              parent == dirResolved,
+              !plistURL.lastPathComponent.hasPrefix(".")
+        else {
+            return "「\(backup.name)」的备份不在本软件的备份文件夹里，没有处理。"
+        }
+        // 再确认一次说明文件确实是清理残留时写的，编辑时留下的备份不在这里处理
+        guard let data = try? Data(contentsOf: jsonURL),
+              let meta = try? JSONDecoder().decode(CleanupBackupMeta.self, from: data),
+              meta.reason == "orphan-cleanup", meta.label == backup.label
+        else {
+            return "「\(backup.name)」的备份说明对不上，没有处理。"
+        }
+        guard fm.fileExists(atPath: plistURL.path) else {
+            // 备份本身已经不在了，把落单的说明文件也收走，列表里就不会再出现
+            try? fm.trashItem(at: jsonURL, resultingItemURL: nil)
+            return nil
+        }
+        do {
+            try fm.trashItem(at: plistURL, resultingItemURL: nil)
+        } catch {
+            return "没能把「\(backup.name)」的备份移到废纸篓（\(FriendlyError.text(error.localizedDescription))）。"
+        }
+        // 说明文件没了也不影响：没有 .plist 的说明不会出现在列表里
+        try? fm.trashItem(at: jsonURL, resultingItemURL: nil)
+        return nil
+    }
+
     /// 把一份清理备份放回原来的位置。只还原文件，不自动加载或开启；系统目录需要管理员权限。
     static func restoreCleanupBackup(_ backup: RestorableCleanup) -> RestoreCleanupResult {
         // 当场再检查一遍，不信任列表打开时的状态

@@ -7,14 +7,17 @@ struct RestoreCleanupSheet: View {
     let isWorking: Bool
     var message: String? = nil
     let onRestore: (ServiceEditor.RestorableCleanup) -> Void
+    /// 「不用了」：把这份备份移到废纸篓，列表里不再显示
+    var onDiscard: ((ServiceEditor.RestorableCleanup) -> Void)? = nil
     @State private var pending: ServiceEditor.RestorableCleanup?
+    @State private var pendingDiscard: ServiceEditor.RestorableCleanup?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("还原已清理的配置")
                 .font(.title2.weight(.bold))
                 .accessibilityAddTraits(.isHeader)
-            Text("这些是清理残留项时留下的备份。还原只会把配置文件放回原处，不会自动开启。更早清理、又没有留下备份记录的，可以到废纸篓里找。")
+            Text("这些是清理残留项时留下的备份。还原只会把配置文件放回原处，不会自动开启。确定用不上的，可以点「不用了」把备份移到废纸篓。更早清理、又没有留下备份记录的，可以到废纸篓里找。")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -43,6 +46,12 @@ struct RestoreCleanupSheet: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         // 名称和备份时间一次读完，不用分两下
                         .accessibilityElement(children: .combine)
+                        if onDiscard != nil {
+                            Button("不用了…") { pendingDiscard = item }
+                                .disabled(isWorking)
+                                .help("把这份备份移到废纸篓，列表里不再显示")
+                                .accessibilityHint("把「\(item.name)」的备份移到废纸篓，不会动任何正在使用的自启动项")
+                        }
                         Button("还原…") { pending = item }
                             .disabled(isWorking)
                             .accessibilityHint("把「\(item.name)」的配置放回原处，不会自动开启")
@@ -81,6 +90,27 @@ struct RestoreCleanupSheet: View {
         } message: {
             Text(pending.map { ServiceEditor.restoreConfirmMessage(for: $0) } ?? "")
         }
+        // 第二个确认框挂在单独一层上，免得和「还原」的确认框抢同一个位置
+        .background(
+            Color.clear.confirmationDialog(
+                pendingDiscard.map { ServiceEditor.discardConfirmTitle(for: $0) } ?? "不用了",
+                isPresented: Binding(
+                    get: { pendingDiscard != nil },
+                    set: { if !$0 { pendingDiscard = nil } }
+                ),
+                titleVisibility: .visible
+            ) {
+                Button("移到废纸篓", role: .destructive) {
+                    if let item = pendingDiscard {
+                        onDiscard?(item)
+                    }
+                }
+                .disabled(isWorking)
+                Button("取消", role: .cancel) {}
+            } message: {
+                Text(pendingDiscard.map { ServiceEditor.discardConfirmMessage(for: $0) } ?? "")
+            }
+        )
         .onChange(of: backups.count) { count in
             if count == 0 { dismiss() }
         }

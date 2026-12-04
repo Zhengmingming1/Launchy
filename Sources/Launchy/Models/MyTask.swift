@@ -230,6 +230,33 @@ struct MyTask: Identifiable, Equatable {
         URL(fileURLWithPath: action.path).deletingPathExtension().lastPathComponent
     }
 
+    /// 搜索时一起比对的文字：任务名称、要打开 / 运行的文件名（含扩展名）、
+    /// 程序在访达里显示的名字（例如「微信」）、做什么、什么时候、当前状态。
+    /// 任务名起得随意也能搜到，例如搜「微信」「.sh」「脚本」「每天」「暂停」。
+    var searchableTexts: [String] {
+        var texts = [name, action.kind.title, schedule.humanText]
+        if !action.path.isEmpty {
+            let url = URL(fileURLWithPath: action.path)
+            texts.append(url.lastPathComponent)
+            if action.kind == .openApp {
+                // 本地化的程序名（WeChat.app → 微信）；文件不存在时返回原文件名，不会出错
+                texts.append(FileManager.default.displayName(atPath: action.path))
+            }
+        }
+        if isPaused { texts.append("已暂停") }
+        if targetMissing { texts.append("找不到文件") }
+        if lastRunFailed { texts.append("出错了 失败") }
+        return texts
+    }
+
+    /// 搜索框里的字是否和这个任务有关（不区分大小写；空格隔开的几个词要都对得上）
+    func matches(search query: String) -> Bool {
+        let words = query.split(whereSeparator: { $0.isWhitespace }).map(String.init)
+        guard !words.isEmpty else { return true }
+        let texts = searchableTexts
+        return words.allSatisfy { word in texts.contains { $0.localizedCaseInsensitiveContains(word) } }
+    }
+
     /// 出问题时建议用户做的下一步（「怎么修」按钮）
     enum FixIt: Equatable {
         case rechoose   // 目标文件找不到了：重新选择

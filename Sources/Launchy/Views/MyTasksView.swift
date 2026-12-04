@@ -14,7 +14,8 @@ struct MyTasksView: View {
     @State private var selection: MyTask.ID?
 
     private var filtered: [MyTask] {
-        search.isEmpty ? store.tasks : store.tasks.filter { $0.name.localizedCaseInsensitiveContains(search) }
+        // 不只看任务名称：要打开的程序 / 脚本 / 文件名、做什么、什么时候、状态也算进去
+        search.isEmpty ? store.tasks : store.tasks.filter { $0.matches(search: search) }
     }
 
     var body: some View {
@@ -62,7 +63,7 @@ struct MyTasksView: View {
                                      query: search,
                                      emptyText: "",
                                      searchSubject: "任务",
-                                     searchHint: "这里只按任务名称查找，共有 \(store.tasks.count) 个任务。",
+                                     searchHint: "会按任务名称、要打开的程序或文件名、运行时间和状态查找，共有 \(store.tasks.count) 个任务。",
                                      onClearSearch: { search = "" })
                 }
             }
@@ -73,7 +74,7 @@ struct MyTasksView: View {
         }
         .navigationTitle("我的任务")
         .navigationSubtitle("你自己创建的定时任务和自启动程序")
-        .searchable(text: $search, prompt: "搜索任务名称…")
+        .searchable(text: $search, prompt: "搜索任务、程序或文件名…")
         .toolbar {
             ToolbarItem {
                 Button { store.reload() } label: { Label("刷新", systemImage: "arrow.clockwise") }

@@ -5,13 +5,13 @@
     <link>https://github.com/Zhengmingming1/Launchy</link>
     <language>zh-CN</language>
     <item>
-      <title>版本 0.7.0</title>
-      <pubDate>Fri, 27 Nov 2026 02:22:38 GMT</pubDate>
-      <sparkle:version>0.7.0</sparkle:version>
-      <sparkle:shortVersionString>0.7.0</sparkle:shortVersionString>
+      <title>版本 0.8.0</title>
+      <pubDate>Fri, 04 Dec 2026 02:22:25 GMT</pubDate>
+      <sparkle:version>0.8.0</sparkle:version>
+      <sparkle:shortVersionString>0.8.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
-      <description><![CDATA[<h3>启动台助手 0.7.0 更新内容</h3><ul><li>清理残留的自启动配置时如果点错了，现在可以在软件里直接还原：「开机自启动」页面上方会出现「从备份还原…」，选中那一项放回原处就行。只放回文件，不会自动开启；涉及 /Library 时可能要输一次密码</li><li>服务详情里「技术信息」的每一行都能一键拷贝，另有「拷贝全部技术信息」，想请别人帮忙看问题时更方便</li><li>新建或修改任务时，在「分钟 / 小时」之间切换，间隔数字会一起换算（60 分钟 → 1 小时，不再变成 60 小时）；换不整的会用灰色小字提示</li><li>服务详情、编辑服务和还原备份窗口整理了 VoiceOver 的读法：小节标为标题，状态读成「状态：运行中」，输入框都有名字</li><li>同一个软件的服务共用一张图标，并缩成 128×128 的小图缓存，服务多的时候占用的内存更少</li></ul>]]></description>
-      <enclosure url="https://github.com/Zhengmingming1/Launchy/releases/download/v0.7.0/Launchy-0.7.0.zip" type="application/octet-stream" sparkle:edSignature="NXrVWCfk5F55gabllsTo9Ctfpx9iJPWumHNQswrrwwhPjHOPsVXHgyrJBeSb/8W2vj8TE0z0mlNKevrv4TAdAg==" length="3231258" />
+      <description><![CDATA[<h3>启动台助手 0.8.0 更新内容</h3><ul><li>「我的任务」还空着时，会给 3 个常见用法（开机打开一个程序、每天定时打开一个文件、每隔一段时间运行一个脚本），点一下就打开已经选好「做什么 / 什么时候」的新建窗口，只差选一个文件</li><li>出错的提示框多了「拷贝详情」：把完整报错连同软件版本、macOS 版本和时间一起拷贝下来，方便发给别人帮忙看；系统给的英文原文太长时先收起来，只显示大白话</li><li>「从备份还原…」里用不上的清理备份，可以点「不用了…」移到废纸篓，提示条不会越积越多（只拿掉备份，不动任何自启动项）</li><li>「每隔」设得超过一天时会提醒「大约 N 天一次、重启后会重新计时」；最长一年（8760 小时），填特别大的数字也不会再闪退</li><li>搜索没有结果时会说一句「没有找到…」并给「清除搜索」；「开机自启动」在当前筛选里搜不到、但「全部」里有时，可以一键「在「全部」里查看」</li><li>软件重装、升级或删掉后，切回启动台助手时图标会自动跟上，不用重开软件</li><li>「开机自启动」和「系统服务」列表内容没变时不再整体重画，刷新时更省力、不闪</li></ul>]]></description>
+      <enclosure url="https://github.com/Zhengmingming1/Launchy/releases/download/v0.8.0/Launchy-0.8.0.zip" type="application/octet-stream" sparkle:edSignature="Obc1j5hxqIBx00XZ4aOza//IXsS1nzQDuRDpeWMbYuGnkFSoX83genSvCCbkAV6VTSrWR1NTQIWKCd7eIaAoCA==" length="3349163" />
     </item>
   </channel>
 </rss>

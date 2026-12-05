@@ -255,6 +255,8 @@ struct LogView: View {
     var onRechoose: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
     @State private var copied = false
+    /// VoiceOver：窗口打开时直接把焦点放到橙色的出错原因上，不用先听完标题和一长串日志
+    @AccessibilityFocusState private var problemFocused: Bool
 
     private struct Line: Identifiable {
         let id: Int
@@ -276,6 +278,7 @@ struct LogView: View {
         let highlighted = problemIndex(in: lines)
         VStack(alignment: .leading, spacing: 12) {
             Text("「\(title)」的运行记录").font(.headline)
+                .accessibilityAddTraits(.isHeader)
             if let problem {
                 HStack(alignment: .center, spacing: 10) {
                     Label {
@@ -289,7 +292,12 @@ struct LogView: View {
                         Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .accessibilityElement(children: .combine)
+                    // VoiceOver：读成「出错原因：……」，并说明出错的那一行在哪里
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("出错原因：\(problem.hint)")
+                    .accessibilityValue(highlighted != nil ? "出错的那一行已在下面的运行记录内容里标出" : "")
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityFocused($problemFocused)
                     if let fix = visibleFix(for: problem) {
                         Button(fix.title) { perform(fix) }
                             .controlSize(.small)
@@ -311,6 +319,9 @@ struct LogView: View {
                     .padding(8)
                 }
                 .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 6))
+                // VoiceOver：日志正文作为一组，先说明这是什么、有几行，再逐行读（空行跳过）
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(logSummary(lines, highlighted: highlighted))
                 .onAppear {
                     let target = highlighted ?? lines.last?.id
                     guard let target else { return }
@@ -325,14 +336,41 @@ struct LogView: View {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(text, forType: .string)
                     copied = true
+                    announce("已拷贝运行记录，可以直接粘贴给别人")
                 }
                 .help("把运行记录拷贝下来，方便发给别人帮忙看")
+                .accessibilityHint("把整段运行记录拷贝下来，方便发给别人帮忙看")
                 Spacer()
                 Button("关闭") { dismiss() }.keyboardShortcut(.defaultAction)
             }
         }
         .padding(20)
         .frame(width: 600, height: problem == nil ? 400 : 460)
+        .onAppear {
+            guard problem != nil else { return }
+            // 稍等窗口出现、VoiceOver 读完窗口标题后再移动焦点，太早设置会被忽略
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { problemFocused = true }
+        }
+    }
+
+    /// VoiceOver 读日志区域时的名字：「运行记录内容，共 N 行，其中 1 行出错」（空行不算）
+    private func logSummary(_ lines: [Line], highlighted: Int?) -> String {
+        let count = lines.filter { !isBlank($0.text) }.count
+        var summary = "运行记录内容，共 \(count) 行"
+        if highlighted != nil { summary += "，其中出错的一行已标出" }
+        return summary
+    }
+
+    private func isBlank(_ text: String) -> Bool {
+        text.trimmingCharacters(in: .whitespaces).isEmpty
+    }
+
+    /// 让 VoiceOver 说一句话（例如「已拷贝」），不弹任何窗口；没开 VoiceOver 时什么也不会发生
+    private func announce(_ message: String) {
+        guard let window = NSApp.keyWindow ?? NSApp.mainWindow else { return }
+        NSAccessibility.post(element: window, notification: .announcementRequested,
+                             userInfo: [.announcement: message,
+                                        .priority: NSAccessibilityPriorityLevel.high.rawValue])
     }
 
     private func visibleFix(for problem: LogDiagnosis.Problem) -> LogDiagnosis.Problem.Fix? {
@@ -386,6 +424,8 @@ struct LogView: View {
                 }
             }
             .accessibilityLabel(isProblem ? "出错的一行：\(line.text)" : line.text)
+            // 空行只是为了排版，VoiceOver 不必停下来读一个「空格」
+            .accessibilityHidden(isBlank(line.text))
             .id(line.id)
     }
 }

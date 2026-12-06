@@ -91,16 +91,8 @@ struct TaskEditorView: View {
     private var saveBlockedReason: String? { saveBlockedStep.map { "还不能保存：\($0)" } }
     /// 间隔太短时的温和提醒（不阻止保存）。少于 5 分钟很容易刷屏或费电。
     private var shortIntervalNote: String? {
-        guard scheduleKind == .every, !unitIsHour, amount > 0, amount < 5 else { return nil }
-        let every = amount == 1 ? "每分钟" : "每隔 \(amount) 分钟"
-        switch actionKind {
-        case .openApp:
-            return "\(every)打开一次有点频繁：程序会一次次跳到最前面，关掉后也很快又会自己弹出来。如果只是想让它一直开着，选「开机时」就够了。"
-        case .openFile:
-            return "\(every)打开一次有点频繁：文件会一次次弹到最前面，可能打断你手上的事。没有特别需要的话，建议 5 分钟以上。"
-        case .runScript:
-            return "\(every)运行一次有点频繁，会让电脑更费电；脚本还没跑完时，下一次会被跳过。没有特别需要的话，建议 5 分钟以上。"
-        }
+        guard scheduleKind == .every, !unitIsHour else { return nil }
+        return TaskSchedule.shortIntervalNote(minutes: amount, action: actionKind)
     }
     /// 切换到「小时」时四舍五入过，提醒一句；用户再改数字或单位后就不再显示。
     private var unitRoundingNote: String? {

@@ -152,7 +152,8 @@ struct MyTasksView: View {
                           set: { store.setPaused(task, !$0) }),
             footnote: task.lastRunText,
             footnoteColor: task.needsAttention ? .orange : .secondary,
-            footnoteButton: task.fixIt.map { fix in (fix.title, { perform(fix, on: task) }) }
+            footnoteButton: task.fixIt.map { fix in (fix.title, { perform(fix, on: task) }) },
+            subtitleNote: task.scheduleCaution.map { c in (c.short, c.detail, { editing = task }) }
         )
     }
 

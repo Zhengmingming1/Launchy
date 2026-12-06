@@ -161,6 +161,21 @@ enum TaskSchedule: Equatable {
         return "每隔 \(gap)，也就是大约 \(days) 天才运行一次。注意：每次重启或重新登录后会重新计时，电脑如果不是一直开着，可能一直等不到它运行。想每天跑一次，选「每天固定时间」更稳。"
     }
 
+    /// 间隔太短时的提醒（不阻止保存）。少于 5 分钟很容易刷屏或费电；按「做什么」给不同说法。
+    /// 编辑窗口和「我的任务」列表共用，保证两处说法一致。
+    static func shortIntervalNote(minutes: Int, action: TaskAction.Kind) -> String? {
+        guard minutes > 0, minutes < 5 else { return nil }
+        let every = minutes == 1 ? "每分钟" : "每隔 \(minutes) 分钟"
+        switch action {
+        case .openApp:
+            return "\(every)打开一次有点频繁：程序会一次次跳到最前面，关掉后也很快又会自己弹出来。如果只是想让它一直开着，选「开机时」就够了。"
+        case .openFile:
+            return "\(every)打开一次有点频繁：文件会一次次弹到最前面，可能打断你手上的事。没有特别需要的话，建议 5 分钟以上。"
+        case .runScript:
+            return "\(every)运行一次有点频繁，会让电脑更费电；脚本还没跑完时，下一次会被跳过。没有特别需要的话，建议 5 分钟以上。"
+        }
+    }
+
     var kind: Kind {
         switch self {
         case .every: return .every
@@ -246,6 +261,7 @@ struct MyTask: Identifiable, Equatable {
         if isPaused { texts.append("已暂停") }
         if targetMissing { texts.append("找不到文件") }
         if lastRunFailed { texts.append("出错了 失败") }
+        if let caution = scheduleCaution { texts.append(caution.short) }
         return texts
     }
 
@@ -305,6 +321,25 @@ struct MyTask: Identifiable, Equatable {
     func nextRunText(now: Date = Date()) -> String? {
         guard isLoaded, !isPaused, !targetMissing, let next = schedule.nextDailyRun(after: now) else { return nil }
         return "下次：" + RunTimeText.text(next, now: now)
+    }
+
+    /// 「每隔」设得不太稳妥时，列表副标题后面的灰色小字和完整说明。
+    /// 以前只有在编辑窗口里改间隔时才看得到提醒，早就建好（或从别处拷来）的任务一直不知道。
+    /// 暂停的任务不会运行，不提示；只是提醒，不影响任务本身。
+    struct ScheduleCaution: Equatable {
+        let short: String   // 列表里的灰色小字，例如「运行很频繁」
+        let detail: String  // 鼠标停留 / 读屏时的完整说明，和编辑窗口里的提醒一样
+    }
+
+    var scheduleCaution: ScheduleCaution? {
+        guard !isPaused, case .every(let minutes) = schedule else { return nil }
+        if let detail = TaskSchedule.shortIntervalNote(minutes: minutes, action: action.kind) {
+            return ScheduleCaution(short: "运行很频繁", detail: detail)
+        }
+        if let detail = TaskSchedule.longIntervalNote(minutes: minutes) {
+            return ScheduleCaution(short: "重启后会重新计时", detail: detail)
+        }
+        return nil
     }
 
     /// 上次运行是否失败

@@ -151,6 +151,9 @@ struct ItemRow: View {
     var footnoteColor: Color = .secondary
     /// 小字后面跟一个「怎么修」的小按钮（例如「重新选择…」），为 nil 时不显示
     var footnoteButton: (title: String, action: () -> Void)? = nil
+    /// 副标题后面的灰色小提醒（例如「运行很频繁」），点一下执行 action；为 nil 时不显示。
+    /// detail 是鼠标停留时显示、VoiceOver 读出的完整说明。
+    var subtitleNote: (text: String, detail: String, action: () -> Void)? = nil
 
     var body: some View {
         HStack(spacing: 14) {
@@ -165,7 +168,21 @@ struct ItemRow: View {
             }
             VStack(alignment: .leading, spacing: 3) {
                 Text(title).font(.body.weight(.semibold))
-                Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                HStack(spacing: 6) {
+                    Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    if let subtitleNote {
+                        // 副标题太长时先截副标题，提醒本身保持完整
+                        Button(action: subtitleNote.action) {
+                            Label(subtitleNote.text, systemImage: "info.circle")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                        .fixedSize()
+                        .layoutPriority(1)
+                        .help(subtitleNote.detail + "\n\n点一下打开修改窗口。")
+                    }
+                }
                 if let footnote {
                     HStack(spacing: 6) {
                         Text(footnote).font(.caption2).foregroundStyle(footnoteColor).lineLimit(1)
@@ -200,11 +217,17 @@ struct ItemRow: View {
         }
     }
 
+    /// 副标题 + 灰色小提醒的完整说明，给读屏用
+    private var subtitleWithNote: String {
+        guard let subtitleNote else { return subtitle }
+        return "\(subtitle)。\(subtitleNote.detail)"
+    }
+
     private var hintText: String {
-        guard let footnote else { return subtitle }
+        guard let footnote else { return subtitleWithNote }
         // 有「怎么修」按钮时顺便告诉读屏用户：操作菜单里有同名的一项
         let fix = footnoteButton.map { "。可在操作菜单中选择「\($0.title.trimmingCharacters(in: CharacterSet(charactersIn: "…")))」" } ?? ""
-        return "\(subtitle)。\(footnote)\(fix)"
+        return "\(subtitleWithNote)。\(footnote)\(fix)"
     }
 
     /// 去掉状态里的表情符号（⚠️、🔒），避免 VoiceOver 念出「警告符号」之类的噪音

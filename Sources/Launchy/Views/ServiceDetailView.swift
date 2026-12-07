@@ -12,6 +12,8 @@ struct ServiceDetailView: View {
     @State private var message: String?
     /// 上面的 message 是操作失败的报错（不是「已停止」之类的成功提示）
     @State private var messageIsError = false
+    /// 每点一次「拷贝详情」加 1，让底部的「已拷贝」小条出现
+    @State private var copiedDetailsCount = 0
     @State private var showEditor = false
     /// 程序签名（第三方服务才查，在后台读取）
     @State private var signature: CodeSignature.Result?
@@ -85,9 +87,13 @@ struct ServiceDetailView: View {
                                     set: { if !$0 { message = nil; messageIsError = false } })) {
             Button("知道了", role: .cancel) {}
             if messageIsError, let text = message, !FriendlyError.isUserCancel(text) {
-                Button("拷贝详情") { ErrorReport.copy(text) }
+                Button("拷贝详情") {
+                    ErrorReport.copy(text)
+                    copiedDetailsCount += 1
+                }
             }
         }
+        .copiedToast(copiedDetailsCount)
         .confirmTrashOrphans($pendingTrash, isWorking: store.isWorking) { items in
             store.cleanOrphans(items) { result in
                 if result.trashed.contains(where: { $0.id == item.id }) {
@@ -359,6 +365,8 @@ struct ServiceEditView: View {
     @State private var rawText: String
     @State private var useRaw = false
     @State private var error: String?
+    /// 每点一次「拷贝详情」加 1，让底部的「已拷贝」小条出现
+    @State private var copiedDetailsCount = 0
     /// 正在保存/恢复（可能在等管理员密码框）
     @State private var isSaving = false
     @State private var backups: [URL] = []
@@ -492,9 +500,13 @@ struct ServiceEditView: View {
                isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
             Button("知道了", role: .cancel) {}
             if let text = error, !FriendlyError.isUserCancel(text) {
-                Button("拷贝详情") { ErrorReport.copy(text) }
+                Button("拷贝详情") {
+                    ErrorReport.copy(text)
+                    copiedDetailsCount += 1
+                }
             }
         }
+        .copiedToast(copiedDetailsCount)
     }
 
     /// 把表单内容合并回原字典，保留其他未知字段

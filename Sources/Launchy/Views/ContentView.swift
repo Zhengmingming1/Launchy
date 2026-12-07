@@ -242,6 +242,8 @@ struct ItemRow: View {
 /// 把 store 里的错误信息弹成提示框。原始报错太长时先收起来，另给「拷贝详情」
 struct ErrorAlert: ViewModifier {
     @Binding var message: String?
+    /// 每点一次「拷贝详情」加 1，让底部的「已拷贝」小条出现
+    @State private var copiedCount = 0
     func body(content: Content) -> some View {
         // 关掉提示框时 message 会被清空，先记下这一份，按钮里拷贝的就是它
         let current = message ?? ""
@@ -250,11 +252,58 @@ struct ErrorAlert: ViewModifier {
             set: { if !$0 { message = nil } })) {
             Button("知道了", role: .cancel) {}
             if !current.isEmpty && !FriendlyError.isUserCancel(current) {
-                Button("拷贝详情") { ErrorReport.copy(current) }
+                Button("拷贝详情") {
+                    ErrorReport.copy(current)
+                    copiedCount += 1
+                }
             }
         } message: {
             Text(FriendlyError.alertSummary(current))
         }
+        .copiedToast(copiedCount)
+    }
+}
+
+/// 点「拷贝详情」后提示框会直接关掉，用户不知道拷贝成功没有。
+/// 这里在窗口底部浮出一行「已拷贝，可以直接粘贴给别人」，约 2.5 秒后自己消失；
+/// 不再弹第二个提示框，也不挡住任何按钮（点击会穿过它）。开着 VoiceOver 时同时读出这句话。
+struct CopiedToast: ViewModifier {
+    /// 拷贝次数，每变一次就显示一次
+    let count: Int
+    @State private var visible = false
+    @State private var hideTask: DispatchWorkItem?
+
+    static let text = "已拷贝，可以直接粘贴给别人"
+
+    func body(content: Content) -> some View {
+        content
+            .overlay(alignment: .bottom) {
+                if visible {
+                    Label(Self.text, systemImage: "checkmark.circle.fill")
+                        .font(.callout)
+                        .symbolRenderingMode(.multicolor)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .background(.regularMaterial, in: Capsule())
+                        .overlay(Capsule().strokeBorder(Color.secondary.opacity(0.25)))
+                        .shadow(color: .black.opacity(0.15), radius: 6, y: 2)
+                        .padding(.bottom, 76) // 留出底部按钮栏，不盖住「关闭」「保存」之类的按钮
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true) // 读屏用户听播报即可，不在界面里多一个元素
+                }
+            }
+            .onChange(of: count) { _ in show() }
+    }
+
+    private func show() {
+        hideTask?.cancel()
+        withAnimation(.easeOut(duration: 0.2)) { visible = true }
+        // 等提示框关掉、焦点回到窗口后再播报，太早会被打断
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { ErrorReport.announce(Self.text) }
+        let task = DispatchWorkItem { withAnimation(.easeIn(duration: 0.3)) { visible = false } }
+        hideTask = task
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5, execute: task)
     }
 }
 
@@ -265,6 +314,14 @@ enum ErrorReport {
         let pb = NSPasteboard.general
         pb.clearContents()
         pb.setString(FriendlyError.report(message, appVersion: version), forType: .string)
+    }
+
+    /// 让 VoiceOver 说一句话，不弹任何窗口；没开 VoiceOver 时什么也不会发生
+    static func announce(_ text: String) {
+        guard let window = NSApp.keyWindow ?? NSApp.mainWindow else { return }
+        NSAccessibility.post(element: window, notification: .announcementRequested,
+                             userInfo: [.announcement: text,
+                                        .priority: NSAccessibilityPriorityLevel.high.rawValue])
     }
 }
 
@@ -342,6 +399,9 @@ extension View {
     }
 
     func errorAlert(_ message: Binding<String?>) -> some View { modifier(ErrorAlert(message: message)) }
+
+    /// 拷贝后在窗口底部短暂显示「已拷贝」；count 每变一次显示一次
+    func copiedToast(_ count: Int) -> some View { modifier(CopiedToast(count: count)) }
 
     func noticeAlert(_ message: Binding<String?>) -> some View { modifier(NoticeAlert(message: message)) }
 

@@ -62,13 +62,13 @@ struct SystemServicesView: View {
         .debounced(search, into: $query)
         .toolbar {
             ToolbarItemGroup {
-                if store.isWorking || store.isRefreshing { ProgressView().controlSize(.small) }
+                if store.isWorking || store.isManualRefreshing { ProgressView().controlSize(.small) }
                 if !store.pendingReboot.isEmpty {
                     Button { confirmReboot = true } label: { Label("立即重启", systemImage: "restart") }
                         .help("有 \(store.pendingReboot.count) 项修改需要重启后生效")
                 }
                 Button { store.refreshStates(force: true) } label: { Label("刷新状态", systemImage: "arrow.clockwise") }
-                    .disabled(store.isRefreshing)
+                    .disabled(store.isManualRefreshing)
                 Toggle(isOn: Binding(get: { advancedMode },
                                      set: { if $0 { askAdvanced = true } else { advancedMode = false } })) {
                     Text("高级模式")

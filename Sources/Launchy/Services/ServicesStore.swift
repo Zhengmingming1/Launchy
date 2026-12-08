@@ -27,7 +27,11 @@ final class ServicesStore: ObservableObject {
     @Published var lastNotice: String?
     /// 有「重启后才生效」的修改
     @Published private(set) var pendingReboot: Set<String> = []
-    @Published private(set) var isRefreshing = false
+    /// 用户自己点了「刷新」、正在查运行状态：只有这时工具栏才转圈。
+    /// 切页面、目录有动静、扫描完之后的自动刷新在后台安静进行，不转圈，也不为此让两页列表重算一遍。
+    @Published private(set) var isManualRefreshing = false
+    /// 后台正在查运行状态（自动或手动都算）。不是 @Published：它变来变去不需要重画界面。
+    private var refreshInFlight = false
     /// 第一次扫描还没完成
     @Published private(set) var isLoading = true
     /// 正在执行开关操作（可能在等密码框）
@@ -153,8 +157,14 @@ final class ServicesStore: ObservableObject {
         let stale = all.filter { item in
             force || stateCache[item.id].map { now.timeIntervalSince($0.time) > cacheSeconds } ?? true
         }
-        guard !stale.isEmpty, !isRefreshing else { return }
-        isRefreshing = true
+        // 自动刷新还没查完时用户又点了「刷新」：手上这次就是最新的，转圈等它查完即可
+        if force && refreshInFlight {
+            isManualRefreshing = true
+            return
+        }
+        guard !stale.isEmpty, !refreshInFlight else { return }
+        refreshInFlight = true
+        if force { isManualRefreshing = true }
         let queries = stale.map { (domain: $0.scope.domain, label: $0.label) }
         let ids = stale.map(\.id)
         DispatchQueue.global(qos: .userInitiated).async {
@@ -162,7 +172,9 @@ final class ServicesStore: ObservableObject {
             DispatchQueue.main.async {
                 let time = Date()
                 for (id, st) in zip(ids, states) { self.stateCache[id] = (time, st) }
-                self.isRefreshing = false
+                self.refreshInFlight = false
+                // 只在真的转过圈时才改，避免自动刷新白白通知界面
+                if self.isManualRefreshing { self.isManualRefreshing = false }
                 self.applyCachedStates()
             }
         }

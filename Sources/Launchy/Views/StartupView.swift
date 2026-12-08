@@ -265,7 +265,7 @@ struct StartupView: View {
         .searchable(text: $search, prompt: "搜索程序…")
         .debounced(search, into: $query)
         .toolbar {
-            if store.isWorking { ProgressView().controlSize(.small) }
+            if store.isWorking || store.isManualRefreshing { ProgressView().controlSize(.small) }
             Button { store.reload(); store.refreshStates(force: true) } label: { Label("刷新", systemImage: "arrow.clockwise") }
         }
         .sheet(item: $selected) { ServiceDetailView(item: $0) }

@@ -49,6 +49,10 @@ struct StartupView: View {
     @State private var filter: StartupFilter = .all
     /// 用户自己点过分段后，就不要再自动切到「最近新增」（避免正在看残留/全部时被抢走）
     @State private var userChoseFilter = false
+    /// 上次亲手选的分段，下次打开这一页时恢复（只存用户点过的，不存自动切换）
+    @AppStorage("startupFilter") private var storedFilter = StartupFilter.all.rawValue
+    /// 这一页打开后只恢复一次，避免扫描结果变化时又把筛选改回去
+    @State private var restoredFilter = false
     /// 等用户确认后再移到废纸篓的残留项
     @State private var pendingTrash: [ServiceItem] = []
     /// 清理时留下的、可以还原的备份
@@ -297,12 +301,14 @@ struct StartupView: View {
             })
         }
         .onAppear {
+            restoreFilterIfNeeded()
             suggestRecentFilterIfNeeded()
             refreshRestorable()
         }
         // 第一次扫描还没完成就点进来时，等结果出来再决定要不要切到「最近新增」
         .onChange(of: store.isLoading) { loading in
             if !loading {
+                restoreFilterIfNeeded()
                 suggestRecentFilterIfNeeded()
                 refreshRestorable()
             }
@@ -332,6 +338,22 @@ struct StartupView: View {
     private func chooseFilter(_ newValue: StartupFilter) {
         filter = newValue
         userChoseFilter = true
+        restoredFilter = true
+        storedFilter = newValue.rawValue
+    }
+
+    /// 回到上次亲手选的分段。扫描还没完成时先不动，等结果出来再决定；
+    /// 那个分段现在一项都没有（例如残留都清理完了）就留在「全部」，不让人对着空列表。
+    /// 有未确认的新增项时，随后的 suggestRecentFilterIfNeeded 仍会切到「最近新增」，安全提醒优先。
+    private func restoreFilterIfNeeded() {
+        guard !restoredFilter, !userChoseFilter, !store.isLoading else { return }
+        restoredFilter = true
+        guard let saved = StartupFilter(rawValue: storedFilter), saved != .all else { return }
+        if store.startupItems.contains(where: saved.matches) {
+            filter = saved
+        } else {
+            storedFilter = StartupFilter.all.rawValue
+        }
     }
 
     /// 「全部知道了」：确认当前看得到的新增项；都确认完了就回到「全部」，不留一个空列表
@@ -340,6 +362,9 @@ struct StartupView: View {
             store.acknowledgeNew(visibleNewItems)
             if !store.startupItems.contains(where: { $0.newSince != nil }) {
                 filter = .all
+                if storedFilter == StartupFilter.recent.rawValue {
+                    storedFilter = StartupFilter.all.rawValue
+                }
             }
         }
     }

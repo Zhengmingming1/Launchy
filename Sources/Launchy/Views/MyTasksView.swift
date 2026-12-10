@@ -101,7 +101,9 @@ struct MyTasksView: View {
                         // 先关掉运行记录，再打开修改窗口，避免两个弹层叠在一起
                         showingLog = nil
                         DispatchQueue.main.async { editing = task }
-                    })
+                    },
+                    logSize: MyTasksStore.logSize(of: task.logURL),
+                    onClear: { store.clearLog(task) })
         }
         .confirmationDialog("确定删除「\(confirmDelete?.name ?? "")」吗？",
                             isPresented: Binding(get: { confirmDelete != nil },
@@ -153,8 +155,17 @@ struct MyTasksView: View {
             footnote: task.lastRunText,
             footnoteColor: task.needsAttention ? .orange : .secondary,
             footnoteButton: task.fixIt.map { fix in (fix.title, { perform(fix, on: task) }) },
-            subtitleNote: task.scheduleCaution.map { c in (c.short, c.detail, { editing = task }) }
+            subtitleNote: subtitleNote(for: task),
+            subtitleNoteClickHint: task.scheduleCaution == nil ? "点一下查看运行记录。" : "点一下打开修改窗口。"
         )
+    }
+
+    /// 副标题后面的灰色小提醒：间隔设得不稳妥优先（点了打开修改）；
+    /// 否则运行记录很大时提醒一句（点了打开运行记录，在那里可以清空）
+    private func subtitleNote(for task: MyTask) -> (text: String, detail: String, action: () -> Void)? {
+        if let c = task.scheduleCaution { return (c.short, c.detail, { editing = task }) }
+        if let note = task.largeLogNote { return (note.short, note.detail, { showingLog = task }) }
+        return nil
     }
 
     /// 「怎么修」按钮：文件丢了就打开修改窗口重新选，运行失败就打开运行记录
@@ -254,8 +265,16 @@ struct LogView: View {
     var problem: LogDiagnosis.Problem? = nil
     /// 任务自己的文件找不到时，「重新选择…」会关掉本窗口并打开修改任务
     var onRechoose: (() -> Void)? = nil
+    /// 运行记录文件有多大（字节），用来在底部说明占了多少空间；不知道时为 nil
+    var logSize: Int64? = nil
+    /// 「清空运行记录…」确认后调用；成功返回 nil，失败返回原因。为 nil 时不显示清空按钮
+    var onClear: (() -> String?)? = nil
     @Environment(\.dismiss) private var dismiss
     @State private var copied = false
+    /// 已经清空过：正文换成一句说明，不再显示旧的出错原因
+    @State private var cleared = false
+    @State private var confirmingClear = false
+    @State private var clearError: String?
     /// VoiceOver：窗口打开时直接把焦点放到橙色的出错原因上，不用先听完标题和一长串日志
     @AccessibilityFocusState private var problemFocused: Bool
 
@@ -264,13 +283,28 @@ struct LogView: View {
         let text: String
     }
 
+    /// 当前要显示的文字：清空之后不再显示旧内容
+    private var shownText: String {
+        cleared ? "运行记录已清空。任务下次运行后，这里会显示新的输出。" : text
+    }
+
+    /// 清空之后旧的出错原因已经对不上了，不再显示
+    private var shownProblem: LogDiagnosis.Problem? {
+        cleared ? nil : problem
+    }
+
+    /// 清空按钮：有回调、文件里确实有内容、还没清空过时才显示
+    private var canClear: Bool {
+        onClear != nil && !cleared && (logSize ?? 0) > 0
+    }
+
     private var lines: [Line] {
-        text.components(separatedBy: .newlines).enumerated().map { Line(id: $0.offset, text: $0.element) }
+        shownText.components(separatedBy: .newlines).enumerated().map { Line(id: $0.offset, text: $0.element) }
     }
 
     /// 出错的那一行在第几行（同样的错误出现多次时取最后一次，也就是这次运行的）
     private func problemIndex(in lines: [Line]) -> Int? {
-        guard let problem else { return nil }
+        guard let problem = shownProblem else { return nil }
         return lines.last { $0.text.trimmingCharacters(in: .whitespaces) == problem.line }?.id
     }
 
@@ -280,7 +314,7 @@ struct LogView: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("「\(title)」的运行记录").font(.headline)
                 .accessibilityAddTraits(.isHeader)
-            if let problem {
+            if let problem = shownProblem {
                 HStack(alignment: .center, spacing: 10) {
                     Label {
                         VStack(alignment: .leading, spacing: 2) {
@@ -339,18 +373,67 @@ struct LogView: View {
                     copied = true
                     announce("已拷贝运行记录，可以直接粘贴给别人")
                 }
+                .disabled(cleared)
                 .help("把运行记录拷贝下来，方便发给别人帮忙看")
                 .accessibilityHint("把整段运行记录拷贝下来，方便发给别人帮忙看")
+                if canClear {
+                    Button("清空运行记录…") { confirmingClear = true }
+                        .help("把这份运行记录的内容全部删掉，腾出磁盘空间；任务本身不受影响")
+                        .accessibilityHint("先确认，再把运行记录的内容全部删掉，任务本身不受影响")
+                }
+                sizeNote
                 Spacer()
                 Button("关闭") { dismiss() }.keyboardShortcut(.defaultAction)
             }
         }
         .padding(20)
         .frame(width: 600, height: problem == nil ? 400 : 460)
+        .confirmationDialog("清空「\(title)」的运行记录吗？", isPresented: $confirmingClear) {
+            Button("清空", role: .destructive) { clear() }
+        } message: {
+            Text(clearMessage)
+        }
         .onAppear {
             guard problem != nil else { return }
             // 稍等窗口出现、VoiceOver 读完窗口标题后再移动焦点，太早设置会被忽略
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { problemFocused = true }
+        }
+    }
+
+    /// 底部灰色小字：运行记录占了多少空间（很大时标橙），清空后说一声，失败时说原因
+    @ViewBuilder private var sizeNote: some View {
+        if let clearError {
+            Text(clearError)
+                .font(.caption).foregroundStyle(.orange)
+                .lineLimit(2)
+        } else if cleared {
+            Label("已清空", systemImage: "checkmark.circle")
+                .font(.caption).foregroundStyle(.secondary)
+        } else if let logSize, logSize > 0 {
+            let isLarge = logSize >= MyTask.largeLogThreshold
+            Text(isLarge ? "运行记录很大了：\(MyTask.sizeText(logSize))" : "共 \(MyTask.sizeText(logSize))")
+                .font(.caption)
+                .foregroundStyle(isLarge ? Color.orange : Color.secondary)
+                .help(isLarge ? "运行记录会一直占着磁盘空间。看过之后没用了，可以点「清空运行记录…」。" : "这份运行记录占用的磁盘空间")
+        }
+    }
+
+    private var clearMessage: String {
+        var size = ""
+        if let logSize { size = "（\(MyTask.sizeText(logSize))）" }
+        return "会删掉这份运行记录里的全部内容\(size)，删掉后找不回来。如果还想留着，可以先点「拷贝全部」。"
+            + "任务本身和它的设置都不受影响，下次运行会接着记录。"
+    }
+
+    private func clear() {
+        guard let onClear else { return }
+        if let error = onClear() {
+            clearError = error
+            announce(error)
+        } else {
+            clearError = nil
+            cleared = true
+            announce("已清空运行记录")
         }
     }
 

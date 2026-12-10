@@ -239,6 +239,34 @@ struct MyTask: Identifiable, Equatable {
     var targetMissing = false
     /// 上次运行失败时，从运行记录里认出的具体原因（认不出来为 nil）
     var logHint: String?
+    /// 运行记录超过 `largeLogThreshold` 时的大小（按 MB 取整，免得每次多写几个字就让列表重画）；
+    /// 没超过时为 nil
+    var largeLogBytes: Int64?
+
+    /// 运行记录多大算「很大了」：10 MB 的纯文字大约是十几万行，正常任务很难写到这么多
+    static let largeLogThreshold: Int64 = 10 * 1024 * 1024
+
+    /// 把运行记录的实际大小换算成 `largeLogBytes`（没超过阈值时为 nil）
+    static func largeLogBytes(fromSize size: Int64?) -> Int64? {
+        guard let size, size >= largeLogThreshold else { return nil }
+        let mb: Int64 = 1024 * 1024
+        return size / mb * mb
+    }
+
+    /// 给人看的文件大小，例如「120 MB」「1.2 GB」
+    static func sizeText(_ bytes: Int64) -> String {
+        ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+    }
+
+    /// 运行记录很大时，副标题后面的灰色小字和完整说明
+    var largeLogNote: (short: String, detail: String)? {
+        guard let bytes = largeLogBytes else { return nil }
+        let size = Self.sizeText(bytes)
+        return ("运行记录很大（\(size)）",
+                "这个任务的运行记录已经有 \(size) 了，会一直占着磁盘空间。"
+                + "通常是任务一直在打印很多内容，或者反复出错。"
+                + "可以先打开运行记录看一眼，没用了就点「清空运行记录…」，任务本身不受影响。")
+    }
 
     /// 目标文件给人看的名字，例如「微信」「备份」
     var targetName: String {
@@ -262,6 +290,7 @@ struct MyTask: Identifiable, Equatable {
         if targetMissing { texts.append("找不到文件") }
         if lastRunFailed { texts.append("出错了 失败") }
         if let caution = scheduleCaution { texts.append(caution.short) }
+        if largeLogBytes != nil { texts.append("运行记录很大") }
         return texts
     }
 

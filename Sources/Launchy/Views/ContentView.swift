@@ -154,6 +154,8 @@ struct ItemRow: View {
     /// 副标题后面的灰色小提醒（例如「运行很频繁」），点一下执行 action；为 nil 时不显示。
     /// detail 是鼠标停留时显示、VoiceOver 读出的完整说明。
     var subtitleNote: (text: String, detail: String, action: () -> Void)? = nil
+    /// 鼠标停留在灰色小提醒上时，说明点一下会做什么
+    var subtitleNoteClickHint = "点一下打开修改窗口。"
 
     var body: some View {
         HStack(spacing: 14) {
@@ -180,7 +182,7 @@ struct ItemRow: View {
                         .buttonStyle(.plain)
                         .fixedSize()
                         .layoutPriority(1)
-                        .help(subtitleNote.detail + "\n\n点一下打开修改窗口。")
+                        .help(subtitleNote.detail + "\n\n" + subtitleNoteClickHint)
                     }
                 }
                 if let footnote {

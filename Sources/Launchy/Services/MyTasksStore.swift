@@ -69,6 +69,8 @@ final class MyTasksStore: ObservableObject {
                 task.isPaused = disabled.contains(task.label) || !task.isLoaded
                 // 和残留项检查同一套规则：只有系统明确说「没有这个文件」才算丢了
                 task.targetMissing = ServiceItem.isProgramMissing(task.action.path)
+                // 只看文件大小（一次 stat），不读内容；超过 10 MB 才记下来提醒
+                task.largeLogBytes = MyTask.largeLogBytes(fromSize: MyTasksStore.logSize(of: task.logURL))
                 if task.isLoaded {
                     // 运行次数只有 `launchctl print <域>/<标签>` 才有；我的任务通常很少，逐个查不慢
                     task.runCount = Launchctl.state(domain: Launchctl.userDomain, label: task.label).runs
@@ -128,6 +130,32 @@ final class MyTasksStore: ObservableObject {
         if !task.isLoaded { Launchctl.bootstrap(plist: task.plistURL) }
         Shell.run(Launchctl.path, ["kickstart", "\(Launchctl.userDomain)/\(task.label)"])
         reload()
+    }
+
+    /// 运行记录文件的大小（字节）；文件还不存在或读不到时为 nil
+    nonisolated static func logSize(of url: URL) -> Int64? {
+        guard let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize else { return nil }
+        return Int64(size)
+    }
+
+    /// 清空运行记录：只把文件内容截成 0，不删文件本身。
+    /// 任务正在运行时 launchd 仍拿着这个文件往里写，删掉文件的话之后的输出就看不到了；
+    /// 截短则会接着写进同一个文件。成功返回 nil，失败返回给人看的原因。
+    func clearLog(_ task: MyTask) -> String? {
+        let url = task.logURL
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            reload()
+            return nil
+        }
+        do {
+            let handle = try FileHandle(forWritingTo: url)
+            defer { try? handle.close() }
+            try handle.truncate(atOffset: 0)
+        } catch {
+            return "没能清空运行记录：\(error.localizedDescription)"
+        }
+        reload()
+        return nil
     }
 
     /// 读取日志的最后几千个字符

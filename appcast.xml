@@ -5,13 +5,13 @@
     <link>https://github.com/Zhengmingming1/Launchy</link>
     <language>zh-CN</language>
     <item>
-      <title>版本 0.8.0</title>
-      <pubDate>Fri, 04 Dec 2026 02:22:25 GMT</pubDate>
-      <sparkle:version>0.8.0</sparkle:version>
-      <sparkle:shortVersionString>0.8.0</sparkle:shortVersionString>
+      <title>版本 0.9.0</title>
+      <pubDate>Fri, 11 Dec 2026 02:24:14 GMT</pubDate>
+      <sparkle:version>0.9.0</sparkle:version>
+      <sparkle:shortVersionString>0.9.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
-      <description><![CDATA[<h3>启动台助手 0.8.0 更新内容</h3><ul><li>「我的任务」还空着时，会给 3 个常见用法（开机打开一个程序、每天定时打开一个文件、每隔一段时间运行一个脚本），点一下就打开已经选好「做什么 / 什么时候」的新建窗口，只差选一个文件</li><li>出错的提示框多了「拷贝详情」：把完整报错连同软件版本、macOS 版本和时间一起拷贝下来，方便发给别人帮忙看；系统给的英文原文太长时先收起来，只显示大白话</li><li>「从备份还原…」里用不上的清理备份，可以点「不用了…」移到废纸篓，提示条不会越积越多（只拿掉备份，不动任何自启动项）</li><li>「每隔」设得超过一天时会提醒「大约 N 天一次、重启后会重新计时」；最长一年（8760 小时），填特别大的数字也不会再闪退</li><li>搜索没有结果时会说一句「没有找到…」并给「清除搜索」；「开机自启动」在当前筛选里搜不到、但「全部」里有时，可以一键「在「全部」里查看」</li><li>软件重装、升级或删掉后，切回启动台助手时图标会自动跟上，不用重开软件</li><li>「开机自启动」和「系统服务」列表内容没变时不再整体重画，刷新时更省力、不闪</li></ul>]]></description>
-      <enclosure url="https://github.com/Zhengmingming1/Launchy/releases/download/v0.8.0/Launchy-0.8.0.zip" type="application/octet-stream" sparkle:edSignature="Obc1j5hxqIBx00XZ4aOza//IXsS1nzQDuRDpeWMbYuGnkFSoX83genSvCCbkAV6VTSrWR1NTQIWKCd7eIaAoCA==" length="3349163" />
+      <description><![CDATA[<h3>启动台助手 0.9.0 更新内容</h3><ul><li>「我的任务」的搜索更好用了：除了任务名，也能按程序 / 文件名、运行时间（比如「每天」「21:00」）和状态（比如「出错」「暂停」）来找；空格隔开几个词，全都对得上才算</li><li>运行记录超过 10 MB 时，「我的任务」列表里会提醒「运行记录很大」；运行记录窗口会写出占了多大，没用了可以点「清空运行记录…」（只清内容、不删文件，任务本身不受影响）</li><li>间隔少于 5 分钟或超过一天的任务，现在直接在「我的任务」列表里提示「运行很频繁」「重启后会重新计时」，鼠标停上去看完整说明，点一下就能打开修改</li><li>点「拷贝详情」后，窗口底部会浮出「已拷贝，可以直接粘贴给别人」的小提示，2 秒多后自己消失，不用再猜到底拷上没有</li><li>「开机自启动」会记住你上次选的筛选分段，下次回来还是那一页；那个分段空了就回到「全部」，有新增项时仍优先显示「最近新增」</li><li>只有亲手点「刷新」时工具栏才会转圈，切换页面或系统里有变化时的自动刷新改在后台安静进行，不再一闪一闪</li><li>运行记录窗口对 VoiceOver 更友好：打开时直接读出出错原因，日志区域会说明一共几行、跳过空行，拷贝后读出「已拷贝」</li></ul>]]></description>
+      <enclosure url="https://github.com/Zhengmingming1/Launchy/releases/download/v0.9.0/Launchy-0.9.0.zip" type="application/octet-stream" sparkle:edSignature="EDN70rS086ul/0SgMmrh6TJqXJTTEEuc1jsa1ogHDFZsevsB+Y8I5jooF2LntlhHy01Kq5SVuPTIMEMa+N11Bw==" length="3428131" />
     </item>
   </channel>
 </rss>

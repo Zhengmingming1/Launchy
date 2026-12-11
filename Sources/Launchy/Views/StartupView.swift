@@ -53,6 +53,8 @@ struct StartupView: View {
     @AppStorage("startupFilter") private var storedFilter = StartupFilter.all.rawValue
     /// 这一页打开后只恢复一次，避免扫描结果变化时又把筛选改回去
     @State private var restoredFilter = false
+    /// 自动回到上次的分段（不是「全部」）时，在分段下面用灰字说明，免得以为其他项不见了
+    @State private var restoredNotice: StartupFilter?
     /// 等用户确认后再移到废纸篓的残留项
     @State private var pendingTrash: [ServiceItem] = []
     /// 清理时留下的、可以还原的备份
@@ -187,6 +189,34 @@ struct StartupView: View {
             .padding(.top, 10)
             .padding(.bottom, 2)
             .accessibilityLabel("按状态筛选")
+            // 自动恢复了上次的「已停用 / 残留」等分段：说一句为什么只看到一部分，并给一个回到「全部」的按钮
+            if let notice = restoredNotice, filter == notice {
+                // 数量不跟着搜索词走，说的是这个分段本身有多少项
+                let total = store.startupItems.count
+                let here = store.startupItems.filter(notice.matches).count
+                HStack(spacing: 8) {
+                    Label("上次看的是「\(notice.title)」，所以这里只显示这 \(here) 项；「全部」里一共有 \(total) 个自启动项。",
+                          systemImage: "clock.arrow.circlepath")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .accessibilityElement(children: .combine)
+                    Button("看「全部」") { chooseFilter(.all) }
+                        .controlSize(.mini)
+                        .accessibilityHint("显示全部自启动项")
+                    Button {
+                        withAnimation { restoredNotice = nil }
+                    } label: {
+                        Image(systemName: "xmark")
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.secondary)
+                    .help("不再显示这句说明")
+                    .accessibilityLabel("关闭这句说明")
+                }
+                .padding(.top, 4)
+                .padding(.bottom, 2)
+                .transition(.opacity)
+            }
             List {
                 ForEach([ServiceItem.Scope.user, .allUsers, .daemon], id: \.self) { scope in
                     let list = items(scope)
@@ -337,6 +367,7 @@ struct StartupView: View {
 
     private func chooseFilter(_ newValue: StartupFilter) {
         filter = newValue
+        restoredNotice = nil
         userChoseFilter = true
         restoredFilter = true
         storedFilter = newValue.rawValue
@@ -351,6 +382,7 @@ struct StartupView: View {
         guard let saved = StartupFilter(rawValue: storedFilter), saved != .all else { return }
         if store.startupItems.contains(where: saved.matches) {
             filter = saved
+            restoredNotice = saved
         } else {
             storedFilter = StartupFilter.all.rawValue
         }
@@ -390,6 +422,8 @@ struct StartupView: View {
         guard !userChoseFilter, filter != .recent else { return }
         if store.startupItems.contains(where: { $0.newSince != nil }) {
             filter = .recent
+            // 安全提醒把页面切到了「最近新增」，不再说「上次看的是……」
+            restoredNotice = nil
         }
     }
 }

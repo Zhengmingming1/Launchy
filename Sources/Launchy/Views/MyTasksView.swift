@@ -270,7 +270,8 @@ struct LogView: View {
     /// 「清空运行记录…」确认后调用；成功返回 nil，失败返回原因。为 nil 时不显示清空按钮
     var onClear: (() -> String?)? = nil
     @Environment(\.dismiss) private var dismiss
-    @State private var copied = false
+    /// 每点一次「拷贝全部」加 1，让窗口底部的「已拷贝」小条出现（和出错提示框的「拷贝详情」同一种反馈）
+    @State private var copiedCount = 0
     /// 已经清空过：正文换成一句说明，不再显示旧的出错原因
     @State private var cleared = false
     @State private var confirmingClear = false
@@ -367,11 +368,11 @@ struct LogView: View {
                 }
             }
             HStack {
-                Button(copied ? "已拷贝" : "拷贝全部") {
+                // 按钮文字不再一直停在「已拷贝」：反馈交给底部小条，按钮随时可以再点一次
+                Button("拷贝全部") {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(text, forType: .string)
-                    copied = true
-                    announce("已拷贝运行记录，可以直接粘贴给别人")
+                    copiedCount += 1 // 小条出现，开着 VoiceOver 时同时读出「已拷贝」
                 }
                 .disabled(cleared)
                 .help("把运行记录拷贝下来，方便发给别人帮忙看")
@@ -388,6 +389,7 @@ struct LogView: View {
         }
         .padding(20)
         .frame(width: 600, height: problem == nil ? 400 : 460)
+        .copiedToast(copiedCount)
         .confirmationDialog("清空「\(title)」的运行记录吗？", isPresented: $confirmingClear) {
             Button("清空", role: .destructive) { clear() }
         } message: {

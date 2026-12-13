@@ -56,6 +56,22 @@ struct ServiceInfo {
         return parts.isEmpty ? "按需启动（没有固定时间）" : parts.joined(separator: "；")
     }
 
+    /// 第三方服务自己的「每隔」设得特别短（少于 5 分钟）或特别长（超过一天）时，详情页里的灰色说明。
+    /// 和「我的任务」的「运行很频繁 / 重启后会重新计时」是同一个道理，但这里只是解释，不改别人的配置。
+    /// 苹果的系统服务（不可编辑）和已经关掉的项不提示。
+    var intervalCaution: String? {
+        guard editable, !item.isDisabled, let s = startInterval, s > 0 else { return nil }
+        if s < 5 * 60 {
+            return "它每隔 \(humanSeconds(s)) 就运行一次，比较频繁。这是它自己的设置，多半是在检查更新或同步，一般不用管；如果觉得电脑变慢或费电，又用不到这个功能，可以把它关掉。"
+        }
+        if s > 86400 {
+            let tenths = (s * 10 + 43200) / 86400 // 四舍五入到 0.1 天
+            let days = s % 86400 == 0 ? "\(s / 86400)" : (tenths % 10 == 0 ? "\(tenths / 10)" : "\(tenths / 10).\(tenths % 10)")
+            return "它每隔 \(humanSeconds(s))（大约 \(days) 天）才运行一次。注意：每次重启或重新登录后会重新计时，电脑如果不是一直开着，它可能一直等不到运行。这是它自己的设置，本软件不会去改。"
+        }
+        return nil
+    }
+
     private func humanSeconds(_ s: Int) -> String {
         if s % 86400 == 0 { return "\(s / 86400) 天" }
         if s % 3600 == 0 { return "\(s / 3600) 小时" }

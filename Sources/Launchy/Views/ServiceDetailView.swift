@@ -55,7 +55,17 @@ struct ServiceDetailView: View {
                     if info.editable && !item.programMissing && info.program != nil {
                         section("谁做的") { signatureView }
                     }
-                    section("什么时候运行") { Text(info.whenText) }
+                    section("什么时候运行") {
+                        Text(info.whenText)
+                        // 间隔特别短或特别长时用灰字解释一句（只读提示，不改别人的配置）
+                        if let note = info.intervalCaution {
+                            Label(note, systemImage: "info.circle")
+                                .font(.callout)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .accessibilityElement(children: .combine)
+                        }
+                    }
                     section("运行状态") { stateView }
                     section("技术信息") { techInfo }
                     if !info.editable {

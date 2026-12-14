@@ -11,12 +11,16 @@ struct RestoreCleanupSheet: View {
     var onDiscard: ((ServiceEditor.RestorableCleanup) -> Void)? = nil
     @State private var pending: ServiceEditor.RestorableCleanup?
     @State private var pendingDiscard: ServiceEditor.RestorableCleanup?
+    /// VoiceOver 焦点：打开时先到标题；还原 / 拿掉之后有结果说明时，直接移到那句说明上
+    private enum Focus: Hashable { case title, message }
+    @AccessibilityFocusState private var focus: Focus?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("还原已清理的配置")
                 .font(.title2.weight(.bold))
                 .accessibilityAddTraits(.isHeader)
+                .accessibilityFocused($focus, equals: .title)
             Text("这些是清理残留项时留下的备份。还原只会把配置文件放回原处，不会自动开启。确定用不上的，可以点「不用了」把备份移到废纸篓。更早清理、又没有留下备份记录的，可以到废纸篓里找。")
                 .font(.callout)
                 .foregroundStyle(.secondary)
@@ -28,6 +32,7 @@ struct RestoreCleanupSheet: View {
                     .foregroundStyle(message.contains("没能") || message.contains("没有") ? Color.orange : Color.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityElement(children: .combine)
+                    .accessibilityFocused($focus, equals: .message)
             }
 
             if backups.isEmpty {
@@ -113,6 +118,16 @@ struct RestoreCleanupSheet: View {
         )
         .onChange(of: backups.count) { count in
             if count == 0 { dismiss() }
+        }
+        .onAppear {
+            let target: Focus = (message?.isEmpty == false) ? .message : .title
+            // 稍等窗口出现、VoiceOver 读完窗口标题后再移动焦点，太早设置会被忽略
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { focus = target }
+        }
+        .onChange(of: message) { newValue in
+            // 还原 / 拿掉的结果（尤其是「没能还原」）出现在顶部，读屏用户不会注意到，直接把焦点移过去读出来
+            guard let newValue, !newValue.isEmpty else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { focus = .message }
         }
     }
 }

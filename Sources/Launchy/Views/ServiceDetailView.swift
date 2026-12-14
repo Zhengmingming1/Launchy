@@ -22,6 +22,8 @@ struct ServiceDetailView: View {
     @State private var pendingTrash: [ServiceItem] = []
     /// 刚拷贝的是哪一行（"全部" 表示整段），用来短暂显示一个对勾
     @State private var copiedField: String?
+    /// VoiceOver：残留项的详情一打开，就把焦点放到橙色的「找不到程序」说明上，不用先听完名字和按钮
+    @AccessibilityFocusState private var orphanWarningFocused: Bool
 
     init(item: ServiceItem) {
         self.item = item
@@ -41,6 +43,7 @@ struct ServiceDetailView: View {
                                 .foregroundStyle(.orange)
                                 .fixedSize(horizontal: false, vertical: true)
                                 .accessibilityElement(children: .combine)
+                                .accessibilityFocused($orphanWarningFocused)
                             if info.editable {
                                 Button("移到废纸篓…", role: .destructive) { pendingTrash = [item] }
                                     .disabled(store.isWorking)
@@ -83,6 +86,10 @@ struct ServiceDetailView: View {
         .onAppear {
             refreshState()
             checkSignature()
+            if item.programMissing {
+                // 稍等窗口出现、VoiceOver 读完窗口标题后再移动焦点，太早设置会被忽略
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { orphanWarningFocused = true }
+            }
         }
         .sheet(isPresented: $showEditor, onDismiss: {
             info = ServiceInfo(item: item)

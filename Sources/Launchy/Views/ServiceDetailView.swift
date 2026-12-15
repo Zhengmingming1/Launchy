@@ -68,6 +68,14 @@ struct ServiceDetailView: View {
                                 .fixedSize(horizontal: false, vertical: true)
                                 .accessibilityElement(children: .combine)
                         }
+                        // 设了 KeepAlive 时说明「为什么结束了还会回来」和真正停下的办法（只读提示）
+                        if let note = info.keepAliveNote {
+                            Label(note, systemImage: "arrow.clockwise.circle")
+                                .font(.callout)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .accessibilityElement(children: .combine)
+                        }
                     }
                     section("运行状态") { stateView }
                     section("技术信息") { techInfo }
@@ -294,7 +302,7 @@ struct ServiceDetailView: View {
             if info.editable {
                 Button("立即运行") { perform({ ServiceEditor.runNow(item) }, ok: "已经让它运行了一次。") }
                     .disabled(item.isDisabled)
-                Button("停止") { perform({ ServiceEditor.stop(item) }, ok: "已发送停止信号。如果它设置了常驻，可能会被系统重新拉起。") }
+                Button("停止") { perform({ ServiceEditor.stop(item) }, ok: info.stopResultText) }
                     .disabled(state?.running != true)
                 Button("编辑…") { showEditor = true }
             }

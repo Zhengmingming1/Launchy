@@ -72,6 +72,40 @@ struct ServiceInfo {
         return nil
     }
 
+    /// KeepAlive 的种类：`.always` 是退出就被拉起；`.conditional` 是满足条件（网络、某个文件存在等）时保持运行
+    enum KeepAliveKind { case always, conditional }
+
+    var keepAlive: KeepAliveKind? {
+        guard let keep = dict["KeepAlive"] else { return nil }
+        if (keep as? Bool) == true { return .always }
+        if let d = keep as? [String: Any], !d.isEmpty { return .conditional }
+        return nil
+    }
+
+    /// 第三方服务设置了「一直在后台运行」时，详情页里的灰色说明：为什么在活动监视器里结束它没用、想停该怎么做。
+    /// 只是解释，不改别人的配置。苹果的系统服务（不可编辑）和已经关掉的项不提示。
+    var keepAliveNote: String? {
+        guard editable, !item.isDisabled, let kind = keepAlive else { return nil }
+        switch kind {
+        case .always:
+            return "它被设成「一直在后台运行」：退出或被结束后，系统会在几秒内把它重新打开，所以在活动监视器里强制退出它、或点下面的「停止」都只能停一下。不想让它运行，就回到「开机自启动」列表把它关掉（随时能再打开）。"
+        case .conditional:
+            return "它被设成「满足特定条件时保持运行」（比如联网时、某个文件存在时）：条件满足时，即使退出也会被系统重新打开。不想让它运行，就回到「开机自启动」列表把它关掉（随时能再打开）。"
+        }
+    }
+
+    /// 点「停止」成功后的提示：按有没有设 KeepAlive 说清楚会不会被重新拉起
+    var stopResultText: String {
+        switch keepAlive {
+        case .always:
+            return "已请它退出。不过它被设成「一直在后台运行」，系统通常会在几秒内把它重新打开。想让它彻底不运行，请回到「开机自启动」列表把它关掉。"
+        case .conditional:
+            return "已请它退出。它被设成「满足特定条件时保持运行」，条件满足时系统可能会把它重新打开。想让它彻底不运行，请回到「开机自启动」列表把它关掉。"
+        case nil:
+            return "已请它退出。它没有设成常驻，下次到了该运行的时候（比如重新登录后），它还会照常启动。"
+        }
+    }
+
     private func humanSeconds(_ s: Int) -> String {
         if s % 86400 == 0 { return "\(s / 86400) 天" }
         if s % 3600 == 0 { return "\(s / 3600) 小时" }

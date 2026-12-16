@@ -274,6 +274,8 @@ struct CopiedToast: ViewModifier {
     let count: Int
     @State private var visible = false
     @State private var hideTask: DispatchWorkItem?
+    /// 系统设置里开了「减少动态效果」：小条不再从底部滑上来，只原地淡入淡出
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     static let text = "已拷贝，可以直接粘贴给别人"
 
@@ -290,7 +292,7 @@ struct CopiedToast: ViewModifier {
                         .overlay(Capsule().strokeBorder(Color.secondary.opacity(0.25)))
                         .shadow(color: .black.opacity(0.15), radius: 6, y: 2)
                         .padding(.bottom, 76) // 留出底部按钮栏，不盖住「关闭」「保存」之类的按钮
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                        .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
                         .allowsHitTesting(false)
                         .accessibilityHidden(true) // 读屏用户听播报即可，不在界面里多一个元素
                 }
@@ -306,6 +308,20 @@ struct CopiedToast: ViewModifier {
         let task = DispatchWorkItem { withAnimation(.easeIn(duration: 0.3)) { visible = false } }
         hideTask = task
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.5, execute: task)
+    }
+}
+
+/// 系统设置 →「辅助功能」→「显示」里的「减少动态效果」。
+/// 开着时，会让列表整行滑动、挪位置的动画直接跳到结果；不开时和原来一样。
+/// 参考 sindresorhus/Gifski 的 withAnimationWhenNotReduced 思路（MIT，没有使用其代码）。
+enum Motion {
+    static var isReduced: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+
+    /// 和 withAnimation 一样，只是开了「减少动态效果」时不加动画，直接变成结果
+    @discardableResult
+    static func animate<Result>(_ animation: Animation? = .default, _ body: () throws -> Result) rethrows -> Result {
+        if isReduced { return try body() }
+        return try withAnimation(animation, body)
     }
 }
 

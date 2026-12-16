@@ -204,7 +204,7 @@ struct StartupView: View {
                         .controlSize(.mini)
                         .accessibilityHint("显示全部自启动项")
                     Button {
-                        withAnimation { restoredNotice = nil }
+                        Motion.animate { restoredNotice = nil }
                     } label: {
                         Image(systemName: "xmark")
                     }
@@ -390,7 +390,8 @@ struct StartupView: View {
 
     /// 「全部知道了」：确认当前看得到的新增项；都确认完了就回到「全部」，不留一个空列表
     private func acknowledgeAllVisible() {
-        withAnimation {
+        // 一下子有好几行变样、列表跟着挪位置；开了「减少动态效果」时直接换成结果
+        Motion.animate {
             store.acknowledgeNew(visibleNewItems)
             if !store.startupItems.contains(where: { $0.newSince != nil }) {
                 filter = .all

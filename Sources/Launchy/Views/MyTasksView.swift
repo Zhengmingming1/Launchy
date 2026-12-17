@@ -103,7 +103,8 @@ struct MyTasksView: View {
                         DispatchQueue.main.async { editing = task }
                     },
                     logSize: MyTasksStore.logSize(of: task.logURL),
-                    onClear: { store.clearLog(task) })
+                    onClear: { store.clearLog(task) },
+                    onTrim: { store.trimLog(task) })
         }
         .confirmationDialog("确定删除「\(confirmDelete?.name ?? "")」吗？",
                             isPresented: Binding(get: { confirmDelete != nil },
@@ -269,6 +270,8 @@ struct LogView: View {
     var logSize: Int64? = nil
     /// 「清空运行记录…」确认后调用；成功返回 nil，失败返回原因。为 nil 时不显示清空按钮
     var onClear: (() -> String?)? = nil
+    /// 「只留最后 1 MB」确认后调用。为 nil 时只给「清空」
+    var onTrim: (() -> LogTrimOutcome)? = nil
     @Environment(\.dismiss) private var dismiss
     /// 每点一次「拷贝全部」加 1，让窗口底部的「已拷贝」小条出现（和出错提示框的「拷贝详情」同一种反馈）
     @State private var copiedCount = 0
@@ -276,6 +279,8 @@ struct LogView: View {
     @State private var cleared = false
     @State private var confirmingClear = false
     @State private var clearError: String?
+    /// 已经「只留最后 1 MB」：腾出了多少、留下了多少
+    @State private var trimmed: (freed: Int64, kept: Int64)?
     /// VoiceOver：窗口打开时直接把焦点放到橙色的出错原因上，不用先听完标题和一长串日志
     @AccessibilityFocusState private var problemFocused: Bool
 
@@ -294,9 +299,19 @@ struct LogView: View {
         cleared ? nil : problem
     }
 
+    /// 现在文件有多大：整理过就用整理后的大小
+    private var currentSize: Int64? {
+        trimmed?.kept ?? logSize
+    }
+
     /// 清空按钮：有回调、文件里确实有内容、还没清空过时才显示
     private var canClear: Bool {
-        onClear != nil && !cleared && (logSize ?? 0) > 0
+        onClear != nil && !cleared && (currentSize ?? 0) > 0
+    }
+
+    /// 运行记录超过 2 MB、还没整理过时，按钮换成「腾出空间…」，确认框里先给「只留最后 1 MB」
+    private var canTrim: Bool {
+        onTrim != nil && !cleared && trimmed == nil && (logSize ?? 0) > MyTask.trimOfferBytes
     }
 
     private var lines: [Line] {
@@ -377,7 +392,11 @@ struct LogView: View {
                 .disabled(cleared)
                 .help("把运行记录拷贝下来，方便发给别人帮忙看")
                 .accessibilityHint("把整段运行记录拷贝下来，方便发给别人帮忙看")
-                if canClear {
+                if canTrim {
+                    Button("腾出空间…") { confirmingClear = true }
+                        .help("可以只留最后 1 MB（最近的输出还在），也可以全部清空；任务本身不受影响")
+                        .accessibilityHint("先确认，可以只留最后 1 MB，也可以全部清空，任务本身不受影响")
+                } else if canClear {
                     Button("清空运行记录…") { confirmingClear = true }
                         .help("把这份运行记录的内容全部删掉，腾出磁盘空间；任务本身不受影响")
                         .accessibilityHint("先确认，再把运行记录的内容全部删掉，任务本身不受影响")
@@ -390,10 +409,16 @@ struct LogView: View {
         .padding(20)
         .frame(width: 600, height: problem == nil ? 400 : 460)
         .copiedToast(copiedCount)
-        .confirmationDialog("清空「\(title)」的运行记录吗？", isPresented: $confirmingClear) {
-            Button("清空", role: .destructive) { clear() }
+        .confirmationDialog(dialogTitle, isPresented: $confirmingClear) {
+            if canTrim {
+                // 不是「破坏性」按钮：留下了最近的输出，出了问题照样能查，是更稳妥的那个选择
+                Button("只留最后 1 MB") { trim() }
+                Button("全部清空", role: .destructive) { clear() }
+            } else {
+                Button("清空", role: .destructive) { clear() }
+            }
         } message: {
-            Text(clearMessage)
+            Text(canTrim ? trimMessage : clearMessage)
         }
         .onAppear {
             guard problem != nil else { return }
@@ -411,20 +436,51 @@ struct LogView: View {
         } else if cleared {
             Label("已清空", systemImage: "checkmark.circle")
                 .font(.caption).foregroundStyle(.secondary)
+        } else if let trimmed {
+            Label("腾出了 \(MyTask.sizeText(trimmed.freed))，留下最后 \(MyTask.sizeText(trimmed.kept))",
+                  systemImage: "checkmark.circle")
+                .font(.caption).foregroundStyle(.secondary)
+                .lineLimit(1)
         } else if let logSize, logSize > 0 {
             let isLarge = logSize >= MyTask.largeLogThreshold
             Text(isLarge ? "运行记录很大了：\(MyTask.sizeText(logSize))" : "共 \(MyTask.sizeText(logSize))")
                 .font(.caption)
                 .foregroundStyle(isLarge ? Color.orange : Color.secondary)
-                .help(isLarge ? "运行记录会一直占着磁盘空间。看过之后没用了，可以点「清空运行记录…」。" : "这份运行记录占用的磁盘空间")
+                .help(isLarge ? "运行记录会一直占着磁盘空间。看过之后没用了，可以点「腾出空间…」只留最后 1 MB，或者全部清空。" : "这份运行记录占用的磁盘空间")
         }
     }
 
     private var clearMessage: String {
         var size = ""
-        if let logSize { size = "（\(MyTask.sizeText(logSize))）" }
+        if let currentSize { size = "（\(MyTask.sizeText(currentSize))）" }
         return "会删掉这份运行记录里的全部内容\(size)，删掉后找不回来。如果还想留着，可以先点「拷贝全部」。"
             + "任务本身和它的设置都不受影响，下次运行会接着记录。"
+    }
+
+    private var dialogTitle: String {
+        if canTrim, let logSize {
+            return "「\(title)」的运行记录占了 \(MyTask.sizeText(logSize))，要腾出空间吗？"
+        }
+        return "清空「\(title)」的运行记录吗？"
+    }
+
+    private var trimMessage: String {
+        "「只留最后 1 MB」会删掉更早的内容，留下最近的输出，以后出了问题照样能查；"
+            + "「全部清空」会删掉全部内容。删掉的内容找不回来。"
+            + "任务本身和它的设置都不受影响，下次运行会接着记录。"
+    }
+
+    private func trim() {
+        guard let onTrim else { return }
+        switch onTrim() {
+        case .failed(let error):
+            clearError = error
+            announce(error)
+        case .trimmed(let freed, let kept):
+            clearError = nil
+            trimmed = (freed, kept)
+            announce("已腾出 \(MyTask.sizeText(freed))，留下了最后 \(MyTask.sizeText(kept)) 运行记录")
+        }
     }
 
     private func clear() {

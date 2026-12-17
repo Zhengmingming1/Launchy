@@ -246,6 +246,12 @@ struct MyTask: Identifiable, Equatable {
     /// 运行记录多大算「很大了」：10 MB 的纯文字大约是十几万行，正常任务很难写到这么多
     static let largeLogThreshold: Int64 = 10 * 1024 * 1024
 
+    /// 「只留最后一部分」时留下多少：1 MB 大约一两万行，足够看清最近几次运行的情况
+    static let keptLogBytes: Int64 = 1024 * 1024
+
+    /// 运行记录超过这么大，才值得给「只留最后 1 MB」：再小的话留下的和原来差不多
+    static let trimOfferBytes: Int64 = 2 * keptLogBytes
+
     /// 把运行记录的实际大小换算成 `largeLogBytes`（没超过阈值时为 nil）
     static func largeLogBytes(fromSize size: Int64?) -> Int64? {
         guard let size, size >= largeLogThreshold else { return nil }
@@ -265,7 +271,7 @@ struct MyTask: Identifiable, Equatable {
         return ("运行记录很大（\(size)）",
                 "这个任务的运行记录已经有 \(size) 了，会一直占着磁盘空间。"
                 + "通常是任务一直在打印很多内容，或者反复出错。"
-                + "可以先打开运行记录看一眼，没用了就点「清空运行记录…」，任务本身不受影响。")
+                + "可以先打开运行记录看一眼，点「腾出空间…」只留最后 1 MB（最近的输出还在，出了问题照样能查），或者全部清空，任务本身不受影响。")
     }
 
     /// 目标文件给人看的名字，例如「微信」「备份」

@@ -158,6 +158,44 @@ final class MyTasksStore: ObservableObject {
         return nil
     }
 
+    /// 运行记录很大时「只留最后一部分」：把最后约 1 MB 留下，更早的内容删掉。
+    /// 和 logrotate 的 copytruncate 一样就地截短、不换文件：launchd 一直拿着这个文件往末尾追加，
+    /// 换成新文件的话任务之后的输出就写到看不见的旧文件里去了。只读最后 1 MB，日志再大也不会整个读进内存。
+    func trimLog(_ task: MyTask) -> LogTrimOutcome {
+        let outcome = Self.keepTail(of: task.logURL, bytes: MyTask.keptLogBytes, at: Date())
+        reload()
+        return outcome
+    }
+
+    /// 纯文件操作，方便单独检查：留下文件最后 `keep` 字节（从下一个换行开始，免得留下半行），
+    /// 开头加一行说明更早的内容是什么时候删掉的。文件本来就不大时什么也不做。
+    nonisolated static func keepTail(of url: URL, bytes keep: Int64, at date: Date) -> LogTrimOutcome {
+        guard FileManager.default.fileExists(atPath: url.path) else { return .trimmed(freed: 0, kept: 0) }
+        do {
+            let handle = try FileHandle(forUpdating: url)
+            defer { try? handle.close() }
+            let size = Int64(try handle.seekToEnd())
+            guard size > keep else { return .trimmed(freed: 0, kept: size) }
+            try handle.seek(toOffset: UInt64(size - keep))
+            var tail = try handle.read(upToCount: Int(keep)) ?? Data()
+            if let newline = tail.firstIndex(of: 0x0A) {
+                tail = Data(tail[tail.index(after: newline)...])
+            }
+            let formatter = DateFormatter()
+            formatter.locale = Locale(identifier: "zh_Hans")
+            formatter.dateFormat = "M月d日 HH:mm"
+            let note = "—— \(formatter.string(from: date)) 在 Launchy 里删掉了更早的运行记录，下面是留下的最后一部分 ——\n"
+            let kept = Data(note.utf8) + tail
+            // 截成 0 再从开头把留下的内容写回去（launchd 是往末尾追加的，接下来的输出会接在后面）
+            try handle.truncate(atOffset: 0)
+            try handle.seek(toOffset: 0)
+            try handle.write(contentsOf: kept)
+            return .trimmed(freed: max(0, size - Int64(kept.count)), kept: Int64(kept.count))
+        } catch {
+            return .failed("没能整理运行记录：\(error.localizedDescription)")
+        }
+    }
+
     /// 读取日志的最后几千个字符
     /// 运行记录末尾（只读最后 16 KB，日志再大也不会整个读进内存）
     func log(for task: MyTask) -> String {
@@ -172,4 +210,12 @@ final class MyTasksStore: ObservableObject {
         }
         return text
     }
+}
+
+/// 「只留最后一部分」的结果
+enum LogTrimOutcome: Equatable, Sendable {
+    /// 腾出了多少字节、留下了多少字节
+    case trimmed(freed: Int64, kept: Int64)
+    /// 给人看的失败原因
+    case failed(String)
 }

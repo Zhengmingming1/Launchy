@@ -246,12 +246,6 @@ struct TaskEditorView: View {
         .padding(24)
         .frame(width: 600)
         .onChange(of: actionKind) { _ in path = "" } // 换了类型，之前选的路径多半不适用
-        // 换单位时把数字一起换算，避免「60 分钟」一切就变成「60 小时」
-        .onChange(of: unitIsHour) { toHours in
-            let result = TaskSchedule.convertInterval(amount, toHours: toHours)
-            roundedUnitNote = (toHours && result.rounded) ? (amount, result.amount) : nil
-            amount = result.amount
-        }
         .onChange(of: canSave) { ok in
             // 补全之后立刻停掉闪动，避免描边留在已经填好的地方
             if ok {
@@ -262,31 +256,109 @@ struct TaskEditorView: View {
         .onDisappear { blockedHighlightTask?.cancel() }
     }
 
+    /// 「每隔」下面一点就填好的常用间隔（都在 5 分钟 ~ 1 天的稳妥区间内，不会触发过短或过长提醒）
+    private struct IntervalPreset: Identifiable {
+        let amount: Int
+        let unitIsHour: Bool
+        var id: Int { minutes }
+        var minutes: Int { amount * (unitIsHour ? 60 : 1) }
+        var title: String { "\(amount) \(unitIsHour ? "小时" : "分钟")" }
+    }
+
+    private static let intervalPresets: [IntervalPreset] = [
+        IntervalPreset(amount: 15, unitIsHour: false),
+        IntervalPreset(amount: 30, unitIsHour: false),
+        IntervalPreset(amount: 1, unitIsHour: true),
+        IntervalPreset(amount: 6, unitIsHour: true),
+        IntervalPreset(amount: 12, unitIsHour: true),
+    ]
+
+    /// 切换单位的绑定：只有用户手动切「分钟 / 小时」时才换算数字（避免「60 分钟」一切就变成「60 小时」）；
+    /// 点常用选项直接填好数字和单位，不触发换算。
+    private var unitPickerBinding: Binding<Bool> {
+        Binding(
+            get: { unitIsHour },
+            set: { toHours in
+                guard toHours != unitIsHour else { return }
+                let result = TaskSchedule.convertInterval(amount, toHours: toHours)
+                roundedUnitNote = (toHours && result.rounded) ? (amount, result.amount) : nil
+                amount = result.amount
+                unitIsHour = toHours
+            }
+        )
+    }
+
+    private func applyIntervalPreset(_ preset: IntervalPreset) {
+        let wasFocused = amountFieldFocused
+        amountFieldFocused = false
+        roundedUnitNote = nil
+        amount = preset.amount
+        unitIsHour = preset.unitIsHour
+        if wasFocused {
+            // 失焦时 TextField 可能把还没提交的旧输入写回 amount，下一拍再落一次预设值
+            DispatchQueue.main.async {
+                roundedUnitNote = nil
+                amount = preset.amount
+                unitIsHour = preset.unitIsHour
+            }
+        }
+    }
+
     @ViewBuilder private var scheduleDetail: some View {
         switch scheduleKind {
         case .every:
-            HStack {
-                Text("每隔")
-                    .accessibilityHidden(true)
-                TextField("", value: $amount, format: .number)
-                    .frame(width: 60).textFieldStyle(.roundedBorder)
-                    .focused($amountFieldFocused)
-                    .accessibilityLabel("每隔多少\(unitIsHour ? "小时" : "分钟")运行一次")
-                Picker("", selection: $unitIsHour) {
-                    Text("分钟").tag(false)
-                    Text("小时").tag(true)
+            let currentMinutes = TaskSchedule.intervalMinutes(amount, hours: unitIsHour)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text("每隔")
+                        .accessibilityHidden(true)
+                    TextField("", value: $amount, format: .number)
+                        .frame(width: 60).textFieldStyle(.roundedBorder)
+                        .focused($amountFieldFocused)
+                        .accessibilityLabel("每隔多少\(unitIsHour ? "小时" : "分钟")运行一次")
+                    Picker("", selection: unitPickerBinding) {
+                        Text("分钟").tag(false)
+                        Text("小时").tag(true)
+                    }
+                    .labelsHidden().frame(width: 80)
+                    .accessibilityLabel("间隔单位")
+                    Text("运行一次")
+                        .accessibilityHidden(true)
                 }
-                .labelsHidden().frame(width: 80)
-                .accessibilityLabel("间隔单位")
-                Text("运行一次")
-                    .accessibilityHidden(true)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 6)
+                        .stroke(Color.orange, lineWidth: shouldHighlightInterval ? 2.5 : 1)
+                        .padding(-6)
+                        .opacity(shouldHighlightInterval ? 1 : 0)
+                )
+                HStack(spacing: 6) {
+                    Text("常用：")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                    ForEach(Self.intervalPresets) { preset in
+                        let on = currentMinutes == preset.minutes
+                        Button { applyIntervalPreset(preset) } label: {
+                            Text(preset.title)
+                                .font(.caption)
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 4)
+                                .foregroundStyle(on ? Color.accentColor : .primary)
+                                .background(on ? Color.accentColor.opacity(0.12) : .clear,
+                                            in: RoundedRectangle(cornerRadius: 6))
+                                .overlay(RoundedRectangle(cornerRadius: 6)
+                                    .stroke(on ? Color.accentColor : Color.secondary.opacity(0.3), lineWidth: 1))
+                                .contentShape(RoundedRectangle(cornerRadius: 6))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("每隔\(preset.title)")
+                        .accessibilityAddTraits(on ? .isSelected : [])
+                        .accessibilityHint(on ? "" : "点一下填入每隔\(preset.title)")
+                    }
+                }
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("常用间隔")
             }
-            .overlay(
-                RoundedRectangle(cornerRadius: 6)
-                    .stroke(Color.orange, lineWidth: shouldHighlightInterval ? 2.5 : 1)
-                    .padding(-6)
-                    .opacity(shouldHighlightInterval ? 1 : 0)
-            )
         case .daily:
             DatePicker("每天的", selection: $time, displayedComponents: .hourAndMinute)
                 .frame(width: 200)

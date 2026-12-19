@@ -154,11 +154,29 @@ struct ServiceDetailView: View {
     }
 
     private var stateView: some View {
-        Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
-            GridRow { fieldName("状态"); fieldValue("状态", stateText) }
-            GridRow { fieldName("进程号"); fieldValue("进程号", state?.pid.map(String.init) ?? "—") }
-            GridRow { fieldName("上次退出码"); fieldValue("上次退出码", state?.lastExitCode ?? "—") }
+        VStack(alignment: .leading, spacing: 8) {
+            Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
+                GridRow { fieldName("状态"); fieldValue("状态", stateText) }
+                GridRow { fieldName("进程号"); fieldValue("进程号", state?.pid.map(String.init) ?? "—") }
+                GridRow { fieldName("上次退出码"); fieldValue("上次退出码", state?.lastExitCode ?? "—") }
+            }
+            // 关掉了但进程还在跑：说明为什么看起来像没关掉，以及怎么马上结束它（只读提示）
+            if let note = disabledButRunningNote {
+                Label(note, systemImage: "info.circle")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityElement(children: .combine)
+            }
         }
+    }
+
+    /// 第三方服务已经关掉、但那个进程还在运行时，「运行状态」下面的灰色说明。
+    /// 关掉只保证下次登录后不再启动；正在跑的那一次不会因此结束，用户会以为开关没生效。
+    /// 只读，不改任何开关。苹果的系统服务不提示（它们由系统管理，而且详情里没有「停止」按钮）。
+    private var disabledButRunningNote: String? {
+        guard info.editable, item.isDisabled, state?.running == true else { return nil }
+        return "它已经关掉了，下次登录后不会再启动；不过现在这一次还在运行，所以看起来像没关掉。想马上结束它，可以点窗口下方的「停止」。"
     }
 
     @ViewBuilder
@@ -220,7 +238,8 @@ struct ServiceDetailView: View {
 
     private var stateText: String {
         guard let state else { return "查询中…" }
-        if item.isDisabled { return "已停用" }
+        // 关掉了但进程还在：直接说出来，不要只写「已停用」让人以为还在跑是开关没生效
+        if item.isDisabled { return disabledButRunningNote != nil ? "已停用，但仍在运行" : "已停用" }
         if state.running { return "运行中" }
         return state.loaded ? "已加载，当前没在运行" : "没有加载"
     }

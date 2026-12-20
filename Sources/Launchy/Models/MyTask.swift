@@ -70,7 +70,7 @@ enum TaskAction: Equatable {
     }
 }
 
-/// 「我的任务」还是空的时候，给新手的几个常见用法。
+/// 给新手的几个「常见用法」：空列表卡片和工具栏「新建任务」菜单共用这一份。
 /// 只预先选好「做什么」和「什么时候」，具体用哪个文件仍然由用户自己选，不会替用户做任何决定。
 struct TaskStarter: Identifiable, Equatable {
     let id: String

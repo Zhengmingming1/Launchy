@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 /// 「新建任务 / 修改任务」弹窗。尽量只问两个问题：做什么？什么时候做？
 struct TaskEditorView: View {
     let original: MyTask?
-    /// 从空列表的「常见用法」进来时，预先选好的做法（只影响新建）
+    /// 从「常见用法」进来时，预先选好的做法（空列表卡片或工具栏「新建任务」菜单，只影响新建）
     let starter: TaskStarter?
     let onSave: (MyTask) -> Void
     @Environment(\.dismiss) private var dismiss

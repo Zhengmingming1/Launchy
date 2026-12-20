@@ -6,7 +6,7 @@ struct MyTasksView: View {
     @State private var search = ""
     @State private var editing: MyTask?
     @State private var creating = false
-    /// 从空列表的「常见用法」点进来：打开预先选好做法的新建窗口
+    /// 从「常见用法」点进来（空列表卡片或工具栏「新建任务」菜单）：打开预先选好做法的新建窗口
     @State private var starter: TaskStarter?
     @State private var showingLog: MyTask?
     @State private var confirmDelete: MyTask?
@@ -80,7 +80,26 @@ struct MyTasksView: View {
                 Button { store.reload() } label: { Label("刷新", systemImage: "arrow.clockwise") }
             }
             ToolbarItem(placement: .primaryAction) {
-                Button { creating = true } label: { Label("新建任务", systemImage: "plus") }
+                // 点「+」照旧直接从头新建；点旁边的小箭头可以从常见用法开始（已有任务时也能用）
+                Menu {
+                    Button { creating = true } label: {
+                        Label("从头新建…", systemImage: "plus")
+                    }
+                    Divider()
+                    Section("从常见用法开始") {
+                        ForEach(TaskStarter.all) { item in
+                            Button { starter = item } label: {
+                                Label(item.title, systemImage: item.icon)
+                            }
+                        }
+                    }
+                } label: {
+                    Label("新建任务", systemImage: "plus")
+                } primaryAction: {
+                    creating = true
+                }
+                .help("点一下直接新建任务；点旁边的小箭头可从常见用法开始")
+                .accessibilityHint("点一下从头新建任务，或打开菜单选择常见用法")
             }
         }
         .sheet(isPresented: $creating) {

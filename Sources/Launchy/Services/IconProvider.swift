@@ -3,6 +3,50 @@ import AppKit
 
 /// 根据程序路径或 bundle id 找到服务所属的 .app
 enum AppResolver {
+    /// 缓存 bundle id -> .app 路径（含「找不到」的负缓存），避免多条服务重复走 LaunchServices XPC 查找。
+    /// 参考 lwouis/alt-tab-macos 对主线程 / LaunchServices IPC 调用的审计思路（没有使用其代码）：
+    /// 同一进程内对相同 bundle id 反复查询既耗时又可能阻塞界面，缓存后列表和详情页都可以直接命中。
+    private final class BundleLookupCache: @unchecked Sendable {
+        private enum Entry {
+            case found(URL)
+            case missing
+        }
+
+        private let lock = NSLock()
+        private var entries: [String: Entry] = [:]
+
+        func url(forBundleID id: String) -> URL? {
+            lock.lock()
+            if let cached = entries[id] {
+                lock.unlock()
+                switch cached {
+                case .found(let url): return url
+                case .missing: return nil
+                }
+            }
+            lock.unlock()
+
+            let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id)
+            lock.lock()
+            entries[id] = url.map(Entry.found) ?? .missing
+            lock.unlock()
+            return url
+        }
+
+        /// 清除第三方软件的缓存；苹果系统服务的 com.apple.* 留在只读系统卷上，不必反复重查。
+        func clearThirdParty() {
+            lock.lock()
+            entries = entries.filter { $0.key.hasPrefix("com.apple.") }
+            lock.unlock()
+        }
+    }
+
+    private static let bundleCache = BundleLookupCache()
+
+    static func clearThirdPartyCache() {
+        bundleCache.clearThirdParty()
+    }
+
     static func resolve(label: String, program: String?, extraBundleIDs: [String] = []) -> URL? {
         // 1. 程序路径里包含 .app，就往上找到最外层的那个 .app
         //    例如 /Applications/Foo.app/Contents/Library/LoginItems/Bar.app/... -> Foo.app
@@ -25,7 +69,7 @@ enum AppResolver {
             }
         }
         for id in ids where id.contains(".") {
-            if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) { return url }
+            if let url = bundleCache.url(forBundleID: id) { return url }
         }
         return nil
     }
@@ -75,7 +119,8 @@ final class IconProvider: ObservableObject {
     private var appIcons: [String: NSImage] = [:]            // app 路径 -> 已缩小的图标
     private var appStamps: [String: Date] = [:]              // app 路径 -> 读图标时 app 的修改时间
     private var keyApp: [String: String] = [:]               // 服务 id -> 所属 app 路径
-    private var missing = Set<String>()   // 已经确认找不到 app 的
+    private var missing = Set<String>()         // 已经确认找不到 app 的第三方服务（切回本软件时会重查）
+    private var systemMissing = Set<String>()   // 找不到 app 的苹果系统服务（/System/Library 在只读系统卷上，不重复查）
     private var stale = Set<String>()     // app 被删、重装或更新过，需要重新读的（旧图先留着，读到新图再换）
     private var loading = Set<String>()
     private var lastRecheck = Date()
@@ -92,10 +137,10 @@ final class IconProvider: ObservableObject {
     }
 
     func icon(for key: String) -> NSImage? { icons[key] }
-    func isMissing(_ key: String) -> Bool { missing.contains(key) }
+    func isMissing(_ key: String) -> Bool { missing.contains(key) || systemMissing.contains(key) }
 
-    func load(key: String, label: String, program: String?) {
-        guard icons[key] == nil || stale.contains(key), !missing.contains(key), !loading.contains(key) else { return }
+    func load(key: String, label: String, program: String?, isSystem: Bool = false) {
+        guard icons[key] == nil || stale.contains(key), !isMissing(key), !loading.contains(key) else { return }
         loading.insert(key)
         DispatchQueue.global(qos: .utility).async {
             let url = AppResolver.resolve(label: label, program: program)
@@ -103,7 +148,11 @@ final class IconProvider: ObservableObject {
                 self.stale.remove(key)
                 guard let url else {
                     self.loading.remove(key)
-                    self.missing.insert(key)
+                    if isSystem {
+                        self.systemMissing.insert(key)
+                    } else {
+                        self.missing.insert(key)
+                    }
                     // app 已被删掉：换回彩色小符号，不再显示旧图标
                     self.icons[key] = nil
                     self.keyApp[key] = nil
@@ -141,7 +190,8 @@ final class IconProvider: ObservableObject {
     }
 
     /// 重新检查图标：
-    /// - 之前找不到 app 的服务再找一次（用户可能刚重新装回了这个 app）；
+    /// - 之前找不到 app 的第三方服务再找一次（用户可能刚重新装回了这个 app）；
+    /// - 苹果系统服务（/System/Library）在只读系统卷上，不再反复查询；
     /// - 已读过的 app 被删掉、重装或升级（修改时间变了）时重新读图标。
     /// 只比较修改时间，不重新读没变的图标；文件检查在后台进行。
     func recheck() {
@@ -153,6 +203,8 @@ final class IconProvider: ObservableObject {
                 changed.insert(path)
             }
             DispatchQueue.main.async {
+                AppResolver.clearThirdPartyCache()
+                let hadThirdPartyMissing = !self.missing.isEmpty
                 for path in changed {
                     self.appIcons[path] = nil
                     self.appStamps[path] = nil
@@ -161,7 +213,10 @@ final class IconProvider: ObservableObject {
                     self.stale.insert(key)
                 }
                 self.missing.removeAll()
-                self.recheckToken += 1
+                // 没有任何 app 变化、也没有缺图标的第三方项时，不必触发所有可见行重跑一次 .task
+                if !changed.isEmpty || hadThirdPartyMissing {
+                    self.recheckToken += 1
+                }
             }
         }
     }
@@ -208,13 +263,16 @@ struct ServiceIconView: View {
     var size: CGFloat = 38
     @ObservedObject private var provider = IconProvider.shared
 
+    private var isSystem: Bool {
+        item.scope == .systemAgent || item.scope == .systemDaemon
+    }
+
     var body: some View {
         Group {
             if let image = provider.icon(for: item.id) {
                 Image(nsImage: image).resizable().interpolation(.high)
             } else {
-                let isApple = item.scope == .systemAgent || item.scope == .systemDaemon
-                let s = IconCategory.symbol(label: item.label, program: item.program, isApple: isApple)
+                let s = IconCategory.symbol(label: item.label, program: item.program, isApple: isSystem)
                 Image(systemName: s.name)
                     .font(.system(size: size * 0.5))
                     .foregroundStyle(s.color)
@@ -224,7 +282,9 @@ struct ServiceIconView: View {
         }
         .frame(width: size, height: size)
         // 出现时读一次；切回本软件做过过时检查后（recheckToken 变了）再请求一次，
-        // 找不到的、app 更新过的才会真的重新读
-        .task(id: provider.recheckToken) { provider.load(key: item.id, label: item.label, program: item.program) }
+        // 找不到的第三方项、app 更新过的才会真的重新读
+        .task(id: provider.recheckToken) {
+            provider.load(key: item.id, label: item.label, program: item.program, isSystem: isSystem)
+        }
     }
 }

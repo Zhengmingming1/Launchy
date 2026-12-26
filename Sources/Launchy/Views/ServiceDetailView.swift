@@ -123,8 +123,13 @@ struct ServiceDetailView: View {
             store.cleanOrphans(items) { result in
                 if result.trashed.contains(where: { $0.id == item.id }) {
                     dismiss()
+                } else if let text = store.lastError, !text.isEmpty {
+                    // 还在这页，用本页的提示框说清楚（带「拷贝详情」）；清掉 store 里的，避免关掉后再弹一次
+                    messageIsError = true
+                    message = text
+                    store.lastError = nil
                 } else if let text = store.lastNotice, !text.isEmpty {
-                    // 还在这页，用本页的提示框说清楚；清掉 store 里的，避免关掉后再弹一次
+                    // 纯取消或普通说明，不显示「拷贝详情」
                     messageIsError = false
                     message = text
                     store.lastNotice = nil

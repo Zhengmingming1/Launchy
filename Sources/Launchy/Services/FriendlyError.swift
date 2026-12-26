@@ -35,7 +35,12 @@ enum FriendlyError {
         if let r = message.range(of: detailMarker) {
             let raw = message[r.upperBound...].trimmingCharacters(in: .whitespacesAndNewlines)
             guard isLong(raw) else { return message }
-            return String(message[..<r.lowerBound]) + "\n\n" + hint
+            var head = String(message[..<r.lowerBound])
+            // 清理 / 还原的失败说明把 FriendlyError.text(...) 放在「（…）」里；收起原始报错时补齐未闭合的括号
+            let openCount = head.filter { $0 == "（" }.count
+            let closeCount = head.filter { $0 == "）" }.count
+            if openCount > closeCount { head += String(repeating: "）", count: openCount - closeCount) }
+            return head + "\n\n" + hint
         }
         guard message.count > 300 || message.split(separator: "\n").count > 8 else { return message }
         let lines = message.split(separator: "\n", omittingEmptySubsequences: false).prefix(6)

@@ -284,10 +284,11 @@ final class ServicesStore: ObservableObject {
     // MARK: - 清理残留项
 
     /// 先备份，再把残留配置移到废纸篓。在后台执行，/Library 下的项合并成一次密码框。
-    /// 完成后会在访达中选中废纸篓里还在的文件，并刷新列表；结果用 lastNotice 告诉用户。
+    /// 完成后会在访达中选中废纸篓里还在的文件，并刷新列表；有失败项时用 lastError 展示（带「拷贝详情」），其余用 lastNotice。
     func cleanOrphans(_ items: [ServiceItem], completion: ((ServiceEditor.CleanResult) -> Void)? = nil) {
         guard !items.isEmpty, !isWorking else { return }
         isWorking = true
+        lastError = nil
         lastNotice = nil
         DispatchQueue.global(qos: .userInitiated).async {
             let result = ServiceEditor.cleanOrphans(items)
@@ -295,7 +296,13 @@ final class ServicesStore: ObservableObject {
                 self.isWorking = false
                 result.revealTrashedInFinder()
                 let text = result.userMessage
-                if !text.isEmpty { self.lastNotice = text }
+                if !text.isEmpty {
+                    if !result.failures.isEmpty {
+                        self.lastError = text
+                    } else {
+                        self.lastNotice = text
+                    }
+                }
                 self.reload()
                 completion?(result)
             }

@@ -61,6 +61,7 @@ struct StartupView: View {
     @State private var restorable: [ServiceEditor.RestorableCleanup] = []
     @State private var showRestore = false
     @State private var restoreMessage: String?
+    @State private var restoreMessageIsError = false
 
     private func matchesQuery(_ item: ServiceItem) -> Bool {
         query.isEmpty
@@ -168,7 +169,7 @@ struct StartupView: View {
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .accessibilityElement(children: .combine)
-                    Button("从备份还原…") { showRestore = true; restoreMessage = nil }
+                    Button("从备份还原…") { showRestore = true; restoreMessage = nil; restoreMessageIsError = false }
                         .controlSize(.small)
                         .disabled(store.isWorking)
                         .accessibilityHint(n == 1 ? "打开备份列表，还原这份配置" : "打开备份列表，还原这 \(n) 份配置中的某一份")
@@ -308,7 +309,8 @@ struct StartupView: View {
         .background(Color.clear.noticeAlert($store.lastNotice))
         .confirmTrashOrphans($pendingTrash, isWorking: store.isWorking) { store.cleanOrphans($0) }
         .sheet(isPresented: $showRestore) {
-            RestoreCleanupSheet(backups: restorable, isWorking: store.isWorking, message: restoreMessage,
+            RestoreCleanupSheet(backups: restorable, isWorking: store.isWorking,
+                                message: restoreMessage, messageIsError: restoreMessageIsError,
                                 onRestore: { item in
                 store.restoreCleanupBackup(item) { result in
                     refreshRestorable()
@@ -319,11 +321,14 @@ struct StartupView: View {
                             store.lastNotice = text
                         } else {
                             restoreMessage = text
+                            restoreMessageIsError = false
                         }
                     case .failure(let text):
                         restoreMessage = text
+                        restoreMessageIsError = true
                     case .cancelled:
                         restoreMessage = "你取消了输入密码，没有还原。"
+                        restoreMessageIsError = false
                     }
                 }
             }, onDiscard: { item in
@@ -409,8 +414,10 @@ struct StartupView: View {
         refreshRestorable()
         if let failure {
             restoreMessage = failure
+            restoreMessageIsError = true
         } else if !restorable.isEmpty {
             restoreMessage = "已把「\(item.name)」的备份移到废纸篓。"
+            restoreMessageIsError = false
         }
     }
 

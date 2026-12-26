@@ -6,11 +6,15 @@ struct RestoreCleanupSheet: View {
     let backups: [ServiceEditor.RestorableCleanup]
     let isWorking: Bool
     var message: String? = nil
+    /// true 表示是还原或移除备份失败：用橙色显示、过长原始报错先收起，并给「拷贝详情」
+    var messageIsError: Bool = false
     let onRestore: (ServiceEditor.RestorableCleanup) -> Void
     /// 「不用了」：把这份备份移到废纸篓，列表里不再显示
     var onDiscard: ((ServiceEditor.RestorableCleanup) -> Void)? = nil
     @State private var pending: ServiceEditor.RestorableCleanup?
     @State private var pendingDiscard: ServiceEditor.RestorableCleanup?
+    /// 每点一次「拷贝详情」加 1，让底部的「已拷贝」小条出现
+    @State private var copiedDetailsCount = 0
     /// VoiceOver 焦点：打开时先到标题；还原 / 拿掉之后有结果说明时，直接移到那句说明上
     private enum Focus: Hashable { case title, message }
     @AccessibilityFocusState private var focus: Focus?
@@ -27,12 +31,24 @@ struct RestoreCleanupSheet: View {
                 .fixedSize(horizontal: false, vertical: true)
 
             if let message, !message.isEmpty {
-                Text(message)
-                    .font(.callout)
-                    .foregroundStyle(message.contains("没能") || message.contains("没有") ? Color.orange : Color.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityElement(children: .combine)
-                    .accessibilityFocused($focus, equals: .message)
+                HStack(alignment: .top, spacing: 10) {
+                    Text(messageIsError ? FriendlyError.alertSummary(message) : message)
+                        .font(.callout)
+                        .foregroundStyle(messageIsError ? Color.orange : Color.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityFocused($focus, equals: .message)
+                    if messageIsError, !FriendlyError.isUserCancel(message) {
+                        Button("拷贝详情") {
+                            ErrorReport.copy(message)
+                            copiedDetailsCount += 1
+                        }
+                        .controlSize(.small)
+                        .help("把完整出错信息和系统版本拷贝下来，方便发给别人帮忙看")
+                        .accessibilityHint("把完整出错信息和系统版本拷贝到剪贴板")
+                    }
+                }
             }
 
             if backups.isEmpty {
@@ -77,6 +93,7 @@ struct RestoreCleanupSheet: View {
         }
         .padding(20)
         .frame(width: 520, height: 420)
+        .copiedToast(copiedDetailsCount)
         .confirmationDialog(
             pending.map { ServiceEditor.restoreConfirmTitle(for: $0) } ?? "还原",
             isPresented: Binding(
